@@ -56,6 +56,25 @@ def plan_exports(snapshot, name, version, settings, revision_folder=None):
     return jobs
 
 
+def exported_stls(project):
+    """Name and size of each STL that earlier saves wrote directly in Models."""
+    found = set()
+    for ledger in (project / INFO_DIRECTORY).glob("*/export_events.jsonl"):
+        try:
+            lines = ledger.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue  # An interrupted save can leave a torn last line.
+            path = Path(item["path"])
+            if item["success"] and path.parent == Path(MODEL_DIRECTORY):
+                found.add((path.name.casefold(), item["bytes"]))
+    return found
+
+
 def execute_export(project_folder, name, snapshot, settings, export_file,
                    progress=None, logger=None, revision_name=""):
     """export_file(job, temporary_path) must return a truthful success boolean.
@@ -133,9 +152,12 @@ def execute_export(project_folder, name, snapshot, settings, export_file,
     if (report["status"] == "success" and not versioned and PROFILES[settings["profile"]]["stl"]
             and (project / MODEL_DIRECTORY).is_dir()):
         current = {Path(job.relative_path).name.casefold() for job in jobs if job.format == "stl"}
+        exported = exported_stls(project)
         report["removed_files"] = []
         for stale in (project / MODEL_DIRECTORY).iterdir():
-            if stale.is_file() and stale.suffix.lower() == ".stl" and stale.name.casefold() not in current:
+            # Anything ZenExport did not write, or that changed since, belongs to the user.
+            if (stale.is_file() and stale.name.casefold() not in current
+                    and (stale.name.casefold(), stale.stat().st_size) in exported):
                 try:
                     stale.unlink()
                     report["removed_files"].append((Path(MODEL_DIRECTORY) / stale.name).as_posix())

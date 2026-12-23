@@ -115,6 +115,17 @@ class LayoutMigrationTests(unittest.TestCase):
             self.assertEqual((root / "Models/Body.stl").read_bytes(), b"latest")
             self.assertEqual((root / "Models/_Legacy_unversioned/Part/Body.stl").read_bytes(), b"old-stl")
 
+    def test_switching_layouts_repeatedly_keeps_every_retired_stl(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "Models").mkdir()
+            for content in (b"first", b"second", b"second", b"third"):
+                (root / "Models/Body.stl").write_bytes(content)
+                migrate_project_layout(root)
+            retired = root / "Models/_Legacy_unversioned"
+            self.assertEqual({path.name: path.read_bytes() for path in retired.iterdir()},
+                             {"Body.stl": b"first", "Body__2.stl": b"second", "Body__3.stl": b"third"})
+
     def test_report_path_escape_is_rejected_before_any_moves(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

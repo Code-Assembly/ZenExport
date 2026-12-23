@@ -342,15 +342,38 @@ class ExportTests(unittest.TestCase):
         settings = dict(self.settings, versioned_models=False)
         with tempfile.TemporaryDirectory() as directory:
             models = Path(directory) / "Models"
-            models.mkdir()
-            (models / "Renamed.stl").write_bytes(b"old")
+            old = capture_snapshot(design(Component("Root", [Body("Renamed")])))
+            execute_export(directory, "Test", old, settings, self.write)
             (models / "notes.txt").write_bytes(b"user file")
             folder, report = execute_export(directory, "Test", self.snapshot, settings, self.write)
             self.assertEqual(report["folders"]["models"], "Models")
             self.assertEqual(sorted(path.name for path in models.iterdir()), ["Body.stl", "notes.txt"])
             self.assertEqual(report["removed_files"], ["Models/Renamed.stl"])
             self.assertFalse((models / folder.name).exists())
-            self.assertTrue((folder / "Test_v01.f3d").is_file())
+            self.assertTrue((folder / "Test_v02.f3d").is_file())
+
+    def test_flat_models_never_remove_stls_zenexport_did_not_write(self):
+        settings = dict(self.settings, versioned_models=False)
+        old = capture_snapshot(design(Component("Root", [Body("Renamed"), Body("Replaced")])))
+        with tempfile.TemporaryDirectory() as directory:
+            models = Path(directory) / "Models"
+            execute_export(directory, "Test", old, settings, self.write)
+            (models / "Downloaded.stl").write_bytes(b"user file")
+            (models / "Replaced.stl").write_bytes(b"repaired by the user")
+            with next(Path(directory).glob("_Info/v01/*.jsonl")).open("a") as ledger:
+                ledger.write('{"format": "stl", "pa')
+            _, report = execute_export(directory, "Test", self.snapshot, settings, self.write)
+            self.assertEqual(sorted(path.name for path in models.iterdir()),
+                             ["Body.stl", "Downloaded.stl", "Replaced.stl"])
+            self.assertEqual(report["removed_files"], ["Models/Renamed.stl"])
+
+    def test_body_named_like_a_revision_does_not_advance_the_sequence(self):
+        settings = dict(self.settings, versioned_models=False)
+        engine = capture_snapshot(design(Component("Root", [Body("V8 engine")])))
+        with tempfile.TemporaryDirectory() as directory:
+            for expected in ("v01", "v02"):
+                folder, _ = execute_export(directory, "Test", engine, settings, self.write)
+                self.assertEqual(folder.name, expected)
 
     def test_flat_models_survive_a_failed_or_cad_only_save(self):
         settings = dict(self.settings, versioned_models=False)
