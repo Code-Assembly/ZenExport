@@ -24,7 +24,7 @@ class ZenExportAddin:
         self.app = adsk.core.Application.get()
         self.ui = self.app.userInterface
         self.directory = runtime_directory()
-        self.store = ContextStore(self.directory, self.source_directory / "session_config.json")
+        self.store = ContextStore(self.directory)
         self.logger = create_logger(self.directory, self.store.settings["debug_log"])
         self.bindings = []
         self.command_definitions = []
@@ -32,6 +32,18 @@ class ZenExportAddin:
         self.running = False
         self.busy = False
         self.exporting_document = None
+        self.import_legacy_config()
+
+    def import_legacy_config(self):
+        path = self.source_directory / "session_config.json"
+        if not path.is_file():
+            return
+        try:
+            self.store.import_legacy(path)
+        except (OSError, ValueError) as error:
+            self.logger.exception("Could not import %s", path)
+            self.ui.messageBox(f"ZenExport started without the older project list:\n{path}\n{error}\n\n"
+                               "Repair or remove that file, then restart ZenExport.", "ZenExport")
 
     def attach(self, event, base, callback, group=None):
         owner = self
