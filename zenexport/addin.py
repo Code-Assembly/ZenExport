@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import uuid
+import zipfile
 
 import adsk.core
 import adsk.fusion
@@ -16,6 +17,14 @@ from .layout import migrate_project_layout
 from .model import bind_context, capture_snapshot, file_identity, resolve_context
 from .paths import design_display_name, sanitize_filename
 from .storage import AmbiguousLegacyContext, ContextStore, create_logger, runtime_directory
+
+
+def is_complete_archive(path):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return archive.testzip() is None
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 class ZenExportAddin:
@@ -325,7 +334,15 @@ class ZenExportAddin:
                 options = factory(filename, job.geometry) if job.geometry is not None else factory(filename)
             if options is None:
                 raise RuntimeError(f"Fusion could not create {job.format} export options")
-            return manager.execute(options)
+            if manager.execute(options):
+                return True
+            error = self.app.getLastError()
+            # Fusion reports failure for a component sketched on another component's face,
+            # yet writes a component archive that opens and stays editable.
+            if job.format == "f3d" and job.geometry is not None and is_complete_archive(filename):
+                self.logger.warning("Kept %s, which Fusion reported as failed: %s", job.relative_path, error)
+                return True
+            raise RuntimeError(f"Fusion could not export {job.format}: {error}")
 
         try:
             version_folder, report = execute_export(folder, name, snapshot, settings, write,
