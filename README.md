@@ -125,8 +125,9 @@ Leave the description blank for a number only, or cancel to leave without creati
 
 **Matching revision names help you keep the CAD and printable parts together.** 🧩
 Greek descriptions work too. Spaces in a description become hyphens in the folder name.
-Earlier CAD revisions are retained. A complete save replaces the STLs in `Models`;
-turn on **Keep STLs per revision** to keep them in `Models/<revision>/` instead.
+Earlier CAD revisions are retained. A complete save replaces the STLs in `Models` and
+leaves your own files there. Turn on **Keep STLs per revision** to keep them in
+`Models/<revision>/` instead.
 Descriptions name new revisions; renaming an existing revision is not implemented yet.
 
 STLs are exported in **millimeters**. Import newly exported files in Bambu Studio

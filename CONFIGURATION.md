@@ -59,8 +59,20 @@ Leave the description blank for a numbered revision, or cancel to leave without
 creating one. Spaces become hyphens, unsafe filename characters are replaced and
 long folder descriptions are shortened; the full description remains in the report.
 Existing revisions cannot be renamed through a dedicated command yet. No automatic retention deletes revisions.
-With `versioned_models` off, a complete save with STLs removes older STLs from
-`Models`; a failed or CAD-only save leaves them in place.
+
+With `versioned_models` off:
+
+- A complete save replaces the STLs that the design's earlier saves wrote in `Models`.
+- An incomplete or cancelled save changes nothing in `Models`. The STLs it finished
+  are in `_Info/<revision>/STL/`.
+- If another program locks an STL in `Models`, that file stays old while the others are
+  replaced, and the save is reported as incomplete.
+- Your own files and folders stay. If a new STL needs the name of a file you added or
+  changed, your file is kept as `<name>__kept.stl`.
+- When bodies in different components share a name, each STL starts with its component
+  name; bodies of the top-level component start with the project name.
+- Two designs saved to one project folder don't remove each other's STLs, but bodies
+  with the same name still replace each other. Use a folder per design.
 
 ## Older projects
 
@@ -70,8 +82,8 @@ layouts into matching CAD, Models and _Info revision folders.
 Migration checks for conflicting files, preserves native file contents and keeps
 copies of original reports. Interrupted metadata updates can resume from a journal.
 Exports without reliable revision information are retained under `_Legacy_unversioned`.
-With `versioned_models` off, loose STLs in `Models` are treated as the current export
-and stay where they are.
+With `versioned_models` off, everything in `Models` stays where it is. With it on, STLs
+outside a revision folder move to `Models/_Legacy_unversioned`.
 Only empty old folders are removed.
 
 Existing `session_config.json` bindings are imported without changing the original.

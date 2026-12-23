@@ -1,6 +1,7 @@
 """Lifecycle and command routing against a small deterministic Autodesk adapter."""
 
 import importlib
+import json
 import os
 from pathlib import Path
 import sys
@@ -364,6 +365,17 @@ class AddinTests(unittest.TestCase):
         self.addin.request_export()
         self.addin.ui.inputBox.assert_not_called()
         self.assertTrue((Path(self.temporary.name) / "CAD/v01/Test_v01.f3d").is_file())
+
+    def test_kept_user_stl_is_named_in_the_completion_message(self):
+        models = Path(self.temporary.name) / "Models"
+        models.mkdir()
+        (models / "Body.stl").write_bytes(b"mine")
+        self.addin.request_export()
+        self.assertIn("Models/Body__kept.stl", self.messages[-1][0])
+        event = json.loads((Path(self.temporary.name) / "_Info/v01/export_events.jsonl")
+                           .read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(event["context_id"],
+                         self.model.rootComponent.attributes.itemByName("ZenExport", "ContextId").value)
 
     def test_unsaved_tab_takes_the_project_name(self):
         self.addin.request_export()
