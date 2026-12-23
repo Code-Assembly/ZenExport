@@ -28,7 +28,8 @@ REQUIRED = {
         "CommandEventHandler": ("notify",),
     },
     "fusion": {
-        "Design": ("cast", "rootComponent", "exportManager", "parentDocument", "userParameters"),
+        "Design": ("cast", "rootComponent", "exportManager", "parentDocument", "userParameters",
+                   "attributes"),
         "Component": ("id", "name", "revisionId", "bRepBodies", "attributes", "occurrences"),
         "BRepBody": ("nativeObject", "name", "revisionId", "isVisible"),
         "Occurrence": ("component", "bRepBodies", "childOccurrences", "fullPathName",

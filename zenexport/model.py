@@ -29,8 +29,8 @@ class Snapshot:
     parts_collected: bool = True
 
 
-def attribute(root, name):
-    value = root.attributes.itemByName(ATTRIBUTE_GROUP, name)
+def attribute(owner, name):
+    value = owner.attributes.itemByName(ATTRIBUTE_GROUP, name)
     return value.value if value else None
 
 
@@ -51,10 +51,12 @@ def resolve_context(design, store):
     if legacy_root:
         legacy_context = {"root": legacy_root, "name": attribute(root, "ProjectName") or root.name,
                           "context_id": context_id}
-        if Path(legacy_root).is_dir():
-            return legacy_context
     else:
-        legacy_context = None
+        # Fork versions before 6.1 stored the project on the design, not on its root component.
+        legacy_context = store.legacy_context({"root": attribute(design, "root"),
+                                               "name": attribute(design, "name")})
+    if legacy_context and Path(legacy_context["root"]).is_dir():
+        return legacy_context
     recovered = store.find_legacy_context(design.parentDocument.name, root.revisionId)
     return recovered or legacy_context
 
@@ -67,7 +69,7 @@ def bind_context(design, store, root_folder, name, context_id=None):
                        ("ProjectName", name)):
         if attribute(root, key) != value:
             if not root.attributes.add(ATTRIBUTE_GROUP, key, value):
-                raise RuntimeError(f"Unable to bind design attribute {key}")
+                raise RuntimeError(f"Fusion did not save design attribute {key}")
     store.bind(context_id, str(Path(root_folder).resolve()), name,
                file_identity(design.parentDocument))
     return context_id
