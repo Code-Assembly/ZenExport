@@ -217,6 +217,34 @@ class StorageTests(unittest.TestCase):
             reopened = design(model.rootComponent)
             self.assertEqual(resolve_context(reopened, ContextStore(directory))["context_id"], key)
 
+    def test_design_saved_by_the_pre_6_fork_resumes_its_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ContextStore(Path(directory) / "state")
+            project = Path(directory) / "Clamp"
+            project.mkdir()
+
+            def reopened():
+                model = design()
+                model.attributes.add("ZenExport", "root", str(project))
+                model.attributes.add("ZenExport", "name", "Clamp")
+                return model
+
+            model = reopened()
+            context = resolve_context(model, store)
+            self.assertEqual((context["root"], context["name"]), (str(project.resolve()), "Clamp"))
+            key = bind_context(model, store, context["root"], context["name"], context["context_id"])
+            self.assertEqual(resolve_context(reopened(), store)["context_id"], key)
+            project.rmdir()
+            self.assertEqual(resolve_context(reopened(), store)["root"], str(project.resolve()))
+
+    def test_current_binding_wins_over_the_pre_6_fork_attributes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ContextStore(directory)
+            model = design()
+            model.attributes.add("ZenExport", "root", str(Path(directory) / "old"))
+            key = bind_context(model, store, directory, "Current")
+            self.assertEqual(resolve_context(model, store)["context_id"], key)
+
     def test_cloud_file_identity_survives_missing_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
             store = ContextStore(directory)

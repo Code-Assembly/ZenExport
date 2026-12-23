@@ -116,6 +116,19 @@ class ContextStore:
             self.data["legacy_contexts"] = merged
             self.save()
 
+    def legacy_context(self, value):
+        if not isinstance(value, dict) or not isinstance(value.get("root"), str):
+            return None
+        path = Path(value["root"]).expanduser()
+        if not path.is_absolute():
+            return None
+        path_key = os.path.normcase(str(path.resolve()))
+        context_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "zenexport:legacy:" + path_key))
+        return self.get(context_id) or {
+            "root": str(path.resolve()), "name": value.get("name") or path.name,
+            "context_id": context_id,
+        }
+
     def find_legacy_context(self, document_name, revision_id=None):
         """Resume v5 history when a matching destination is unambiguous.
 
@@ -132,22 +145,9 @@ class ContextStore:
                 name = name[:-4]
             return sanitize_filename(name, fallback="").casefold()
 
-        def candidate(value):
-            if not isinstance(value, dict) or not isinstance(value.get("root"), str):
-                return None
-            path = Path(value["root"]).expanduser()
-            if not path.is_absolute():
-                return None
-            path_key = os.path.normcase(str(path.resolve()))
-            context_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "zenexport:legacy:" + path_key))
-            return self.get(context_id) or {
-                "root": str(path.resolve()), "name": value.get("name") or path.name,
-                "context_id": context_id,
-            }
-
         # An exact old revision key can still recover an Untitled tab; it is not
         # used as the new identity and is superseded by UUID binding after export.
-        revision_match = candidate(legacy[revision_id]) if revision_id in legacy else None
+        revision_match = self.legacy_context(legacy[revision_id]) if revision_id in legacy else None
         if revision_match and Path(revision_match["root"]).is_dir():
             return revision_match
 
@@ -163,7 +163,7 @@ class ContextStore:
                     continue
                 if alias not in (normalize(key), normalize(value.get("name", ""))):
                     continue
-                match = candidate(value)
+                match = self.legacy_context(value)
                 if match is not None:
                     path_key = os.path.normcase(str(Path(match["root"]).resolve()))
                     matches.setdefault(path_key, match)
