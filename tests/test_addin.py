@@ -297,6 +297,18 @@ class AddinTests(unittest.TestCase):
         self.assertEqual(original.read_bytes(), b"existing-backup")
         self.assertFalse((project / "patterns").exists())
 
+    def test_unreadable_legacy_file_does_not_stop_the_addin_from_starting(self):
+        legacy = Path(self.temporary.name) / "session_config.json"
+        for content in ("{broken", '{"contexts": []}'):
+            legacy.write_text(content, encoding="utf-8")
+            self.messages.clear()
+            addin = self.module.ZenExportAddin(Path(self.temporary.name))
+            addin.start()
+            self.assertTrue(addin.running)
+            self.assertIn(str(legacy), self.messages[0][0])
+            self.assertEqual(legacy.read_text(encoding="utf-8"), content)
+            addin.stop()
+
     def test_known_missing_project_does_not_create_a_replacement(self):
         self.addin.store.bind("missing-id", str(Path(self.temporary.name) / "disconnected"), "Missing")
         self.model.rootComponent.attributes.add("ZenExport", "ContextId", "missing-id")
