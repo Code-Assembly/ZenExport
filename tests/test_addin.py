@@ -365,6 +365,27 @@ class AddinTests(unittest.TestCase):
         self.addin.ui.inputBox.assert_not_called()
         self.assertTrue((Path(self.temporary.name) / "CAD/v01/Test_v01.f3d").is_file())
 
+    def test_unsaved_tab_takes_the_project_name(self):
+        self.addin.request_export()
+        self.assertEqual(self.model.parentDocument.name, "Test")
+
+    def test_cloud_saved_document_keeps_its_name(self):
+        self.model.parentDocument.isSaved = True
+        self.model.parentDocument.name = "Clamp v3"
+        self.addin.request_export()
+        self.assertEqual(self.model.parentDocument.name, "Clamp v3")
+
+    def test_refused_tab_rename_does_not_stop_the_export(self):
+        class Document(SimpleNamespace):
+            def __setattr__(self, key, value):
+                raise RuntimeError("Fusion refused the name")
+
+        document = Document(**vars(self.model.parentDocument))
+        self.model.parentDocument = self.app.activeDocument = document
+        with self.assertLogs("ZenExport", "ERROR"):
+            self.addin.request_export()
+        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
+
     def test_command_destroy_releases_its_handlers(self):
         initial = len(self.addin.bindings)
         command = SimpleNamespace(execute=Event(), destroy=Event())

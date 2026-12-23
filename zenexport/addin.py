@@ -230,6 +230,14 @@ class ZenExportAddin:
         folder = Path(dialog.folder) / name
         return folder.resolve(), name
 
+    def rename_tab(self, document, name):
+        # Fusion allows renaming only before the first cloud save.
+        try:
+            if not document.isSaved and document.name != name:
+                document.name = name
+        except Exception:
+            self.logger.exception("Could not rename the tab to %s", name)
+
     def export(self, design, document, force_new):
         try:
             context = None if force_new else resolve_context(design, self.store)
@@ -279,6 +287,7 @@ class ZenExportAddin:
             self.logger.info("Organized %d existing files into paired revision folders", migration["moved"])
         context_id = bind_context(design, self.store, folder, name,
                                   str(uuid.uuid4()) if force_new else (context or {}).get("context_id"))
+        self.rename_tab(document, name)
         snapshot = capture_snapshot(design, include_parts=settings["profile"] == "full")
         count = len(plan_exports(snapshot, name, "v00", settings))
         progress = self.ui.createProgressDialog()

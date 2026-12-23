@@ -52,4 +52,4 @@ def design(root=None):
     return SimpleNamespace(rootComponent=root or Component("Root"), userParameters=[],
                            attributes=Attributes(),
                            parentDocument=SimpleNamespace(name="Untitled", dataFile=None,
-                                                          isValid=True))
+                                                          isValid=True, isSaved=False))
