@@ -68,7 +68,8 @@ def reserve_version(project_folder, revision_name="", models=True):
             with os.scandir(directory) as entries:
                 for entry in entries:
                     match = _VERSION_NAME.fullmatch(entry.name)
-                    if match:
+                    # A flat Models folder can hold files such as "V8 engine.stl".
+                    if match and not entry.name.lower().endswith(".stl"):
                         maximum = max(maximum, int(match.group(1)))
     # Spaces need quoting in shells and escaping in links; the full note stays in the manifest.
     description = re.sub(r"\s+", "-", sanitize_filename(revision_name, fallback=""))[:60].rstrip(". _-")

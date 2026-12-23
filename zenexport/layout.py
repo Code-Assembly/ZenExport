@@ -88,6 +88,13 @@ def migrate_project_layout(project_folder, flat_models=False):
         if source.resolve() != target.resolve():
             operations[source] = target
 
+    def unused(path, source):
+        candidate, number = path, 2
+        while candidate.exists() and not (candidate.is_file() and _digest(candidate) == _digest(source)):
+            candidate = path.with_name(f"{path.stem}__{number}{path.suffix}")
+            number += 1
+        return candidate
+
     sources = []
     for category in (LEGACY_REVISION_DIRECTORY, CAD_DIRECTORY):
         parent = root / category
@@ -151,7 +158,9 @@ def migrate_project_layout(project_folder, flat_models=False):
             for file in ([child] if child.is_file() else child.rglob("*")):
                 if file.is_file() and file.suffix.lower() in (".stl", ".f3d", ".f3z", ".step", ".stp"):
                     category = MODEL_DIRECTORY if file.suffix.lower() == ".stl" else CAD_DIRECTORY
-                    add_move(file, root / category / "_Legacy_unversioned" / file.relative_to(legacy_models))
+                    # Each switch away from flat Models retires STLs that can share a name.
+                    add_move(file, unused(root / category / "_Legacy_unversioned" /
+                                          file.relative_to(legacy_models), file))
             if child.is_dir():
                 cleanup_roots.append(child)
     preview = root / "_preview.png"
