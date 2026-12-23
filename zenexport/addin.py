@@ -330,7 +330,7 @@ class ZenExportAddin:
         try:
             version_folder, report = execute_export(folder, name, snapshot, settings, write,
                                                      progress=update, logger=self.logger,
-                                                     revision_name=revision_name)
+                                                     revision_name=revision_name, context_id=context_id)
         finally:
             progress.hide()
         if report["status"] == "success":
@@ -339,11 +339,12 @@ class ZenExportAddin:
         self.logger.info("Export %s: %s (%.4fs)", version_folder, report["status"], report["seconds"])
         failures = sum(not item["success"] for item in report["files"])
         successes = sum(item["success"] for item in report["files"])
+        kept = "".join(f"Kept your own file as: {path}\n" for path in report.get("kept_files", ()))
         title = {"success": "Complete", "partial": "Incomplete", "cancelled": "Cancelled"}[report["status"]]
         self.ui.messageBox(f"ZenExport: {title}\n{version_folder}\n\n"
                            f"Files: {successes}/{report['planned_files']} saved; {failures} failed.\n"
                            f"Duration: {report['seconds']:.1f}s\n"
-                           f"Models: {report['folders']['models']}\n"
+                           f"Models: {report['folders']['models']}\n{kept}"
                            f"Details: {report['manifest']}", "ZenExport")
         if settings["open_folder"]:
             try:

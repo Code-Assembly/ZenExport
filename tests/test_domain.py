@@ -411,13 +411,84 @@ class ExportTests(unittest.TestCase):
             execute_export(directory, "Test", self.snapshot, dict(settings, profile="cad"), self.write)
             self.assertEqual((Path(directory) / "Models/Body.stl").read_bytes(), b"fake-export-payload")
 
-    def test_flat_models_prefix_the_component_when_body_names_clash(self):
-        root = Component("Root", [Body("Body1")])
-        root.occurrences = [Occurrence(Component("Bracket", [Body("Body1")]), "Bracket:1")]
-        jobs = plan_exports(capture_snapshot(design(root)), "Test", "v01",
-                            dict(DEFAULT_SETTINGS, versioned_models=False))
-        self.assertEqual([job.relative_path for job in jobs if job.format == "stl"],
-                         ["Models/Body1.stl", "Models/Bracket Body1.stl"])
+    def test_flat_models_name_every_clashing_body_after_its_component(self):
+        parts = [Occurrence(Component(name, [Body("Body1")]), name + ":1") for name in ("Lid", "Base")]
+        for occurrences in (parts, parts[::-1]):
+            root = Component("(Unsaved)", [Body("Body1"), Body("Pin")])
+            root.occurrences = occurrences
+            jobs = plan_exports(capture_snapshot(design(root)), "Test", "v01",
+                                dict(DEFAULT_SETTINGS, versioned_models=False))
+            self.assertEqual({job.relative_path: job.geometry for job in jobs if job.format == "stl"},
+                             {"Models/Test Body1.stl": root.bRepBodies[0], "Models/Pin.stl": root.bRepBodies[1],
+                              "Models/Lid Body1.stl": parts[0].component.bRepBodies[0],
+                              "Models/Base Body1.stl": parts[1].component.bRepBodies[0]})
+
+    def flat_save(self, directory, content, *names, fail=(), **options):
+        def write(job, path):
+            Path(path).write_bytes(content)
+            return Path(job.relative_path).name not in fail
+
+        snapshot = capture_snapshot(design(Component("Root", [Body(name) for name in names])))
+        return execute_export(directory, "Test", snapshot, dict(self.settings, versioned_models=False),
+                              write, **options)[1]
+
+    @staticmethod
+    def flat_models(directory):
+        return {path.name: path.read_bytes() for path in (Path(directory) / "Models").iterdir()}
+
+    def test_flat_models_are_replaced_only_as_a_complete_set(self):
+        for options in ({"fail": ("Lid.stl",)}, {"progress": lambda index, total, path: index < 3}):
+            with self.subTest(options=options), tempfile.TemporaryDirectory() as directory:
+                self.flat_save(directory, b"old", "Base", "Lid")
+                report = self.flat_save(directory, b"new", "Base", "Lid", **options)
+                self.assertNotEqual(report["status"], "success")
+                self.assertEqual(self.flat_models(directory), {"Base.stl": b"old", "Lid.stl": b"old"})
+                saved = [item["path"] for item in report["files"] if item["format"] == "stl" and item["success"]]
+                self.assertEqual(saved, ["_Info/v02/STL/Base.stl"])
+                self.assertEqual((Path(directory) / saved[0]).read_bytes(), b"new")
+                self.assertEqual(report["folders"]["models"], "_Info/v02/STL")
+                report = self.flat_save(directory, b"next", "Base", "Lid")
+                self.assertEqual(self.flat_models(directory), {"Base.stl": b"next", "Lid.stl": b"next"})
+                self.assertFalse((Path(directory) / "_Info/v03/STL").exists())
+
+    def test_flat_models_keep_a_copy_of_a_users_file_before_replacing_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / "Models/Base.stl"
+            base.parent.mkdir()
+            base.write_bytes(b"mine")
+            report = self.flat_save(directory, b"one1", "Base")
+            self.assertEqual(report["kept_files"], ["Models/Base__kept.stl"])
+            self.assertNotIn("kept_files", self.flat_save(directory, b"two2", "Base"))
+            base.write_bytes(b"turn")  # Rotating a mesh changes its content, not its size.
+            self.flat_save(directory, b"new3", "Base")
+            self.assertEqual(self.flat_models(directory),
+                             {"Base.stl": b"new3", "Base__kept.stl": b"mine", "Base__kept__2.stl": b"turn"})
+
+    def test_flat_models_remove_only_the_same_designs_stls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.flat_save(directory, b"a", "Clamp", context_id="first")
+            self.flat_save(directory, b"b", "Jaw", context_id="second")
+            self.assertEqual(self.flat_models(directory), {"Clamp.stl": b"a", "Jaw.stl": b"b"})
+            self.flat_save(directory, b"c", "Handle", context_id="first")
+            self.assertEqual(self.flat_models(directory), {"Handle.stl": b"c", "Jaw.stl": b"b"})
+
+    def test_flat_stl_that_cannot_be_replaced_makes_the_save_incomplete(self):
+        replace = Path.replace
+
+        def locked(path, target):
+            if Path(target).name == "Base.stl" and Path(target).parent.name == "Models":
+                raise PermissionError("Base.stl is open in another program")
+            return replace(path, target)
+
+        with tempfile.TemporaryDirectory() as directory:
+            self.flat_save(directory, b"old", "Base", "Old")
+            with patch.object(Path, "replace", locked):
+                report = self.flat_save(directory, b"new", "Base")
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(self.flat_models(directory), {"Base.stl": b"old", "Old.stl": b"old"})
+            item = next(item for item in report["files"] if item["format"] == "stl")
+            self.assertIn("open in another program", item["error"])
+            self.assertEqual((Path(directory) / item["path"]).read_bytes(), b"new")
 
     def test_false_empty_and_missing_exports_are_failures(self):
         for mode in ("false", "empty", "missing", "exception"):

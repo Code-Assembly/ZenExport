@@ -20,6 +20,15 @@ def _digest(path):
     return value.digest()
 
 
+def unused_path(path, source):
+    """A name for source beside path that never replaces different content."""
+    candidate, number = path, 2
+    while candidate.exists() and not (candidate.is_file() and _digest(candidate) == _digest(source)):
+        candidate = path.with_name(f"{path.stem}__{number}{path.suffix}")
+        number += 1
+    return candidate
+
+
 def migrate_project_layout(project_folder, flat_models=False):
     """Move only inside the named project; never replace a conflicting file.
 
@@ -88,13 +97,6 @@ def migrate_project_layout(project_folder, flat_models=False):
         if source.resolve() != target.resolve():
             operations[source] = target
 
-    def unused(path, source):
-        candidate, number = path, 2
-        while candidate.exists() and not (candidate.is_file() and _digest(candidate) == _digest(source)):
-            candidate = path.with_name(f"{path.stem}__{number}{path.suffix}")
-            number += 1
-        return candidate
-
     sources = []
     for category in (LEGACY_REVISION_DIRECTORY, CAD_DIRECTORY):
         parent = root / category
@@ -149,18 +151,18 @@ def migrate_project_layout(project_folder, flat_models=False):
 
     # These exports predate versioned STL snapshots. Keep their identity explicitly
     # unversioned rather than inventing an association with an older CAD revision.
-    # Loose STLs are the current export when STLs are not kept per revision.
+    # Without per-revision STLs, Models holds the current export and the user's own files.
     legacy_models = root / MODEL_DIRECTORY
-    if legacy_models.is_dir():
+    if legacy_models.is_dir() and not flat_models:
         for child in legacy_models.iterdir():
-            if child.name.startswith("_") or is_revision(child) or (flat_models and child.is_file()):
+            if child.name.startswith("_") or is_revision(child):
                 continue
             for file in ([child] if child.is_file() else child.rglob("*")):
                 if file.is_file() and file.suffix.lower() in (".stl", ".f3d", ".f3z", ".step", ".stp"):
                     category = MODEL_DIRECTORY if file.suffix.lower() == ".stl" else CAD_DIRECTORY
                     # Each switch away from flat Models retires STLs that can share a name.
-                    add_move(file, unused(root / category / "_Legacy_unversioned" /
-                                          file.relative_to(legacy_models), file))
+                    add_move(file, unused_path(root / category / "_Legacy_unversioned" /
+                                               file.relative_to(legacy_models), file))
             if child.is_dir():
                 cleanup_roots.append(child)
     preview = root / "_preview.png"
