@@ -325,7 +325,9 @@ class ZenExportAddin:
                 options = factory(filename, job.geometry) if job.geometry is not None else factory(filename)
             if options is None:
                 raise RuntimeError(f"Fusion could not create {job.format} export options")
-            return manager.execute(options)
+            if not manager.execute(options):
+                raise RuntimeError(f"Fusion could not export {job.format}: {self.app.getLastError()}")
+            return True
 
         try:
             version_folder, report = execute_export(folder, name, snapshot, settings, write,

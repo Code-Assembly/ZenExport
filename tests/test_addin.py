@@ -105,7 +105,7 @@ class AddinTests(unittest.TestCase):
                              messageBox=lambda *args: self.messages.append(args))
         progress = SimpleNamespace(wasCancelled=False, show=lambda *args: None, hide=lambda: None)
         ui.createProgressDialog = lambda: progress
-        self.app = SimpleNamespace(userInterface=ui, activeProduct=self.model,
+        self.app = SimpleNamespace(userInterface=ui, getLastError=lambda: (0, ""), activeProduct=self.model,
                                    activeDocument=self.model.parentDocument)
         # Reproduce the actual live failure: posting rejects every request, even
         # though registration/subscription can succeed. Exports must not use it.
@@ -365,6 +365,13 @@ class AddinTests(unittest.TestCase):
         self.addin.request_export()
         self.addin.ui.inputBox.assert_not_called()
         self.assertTrue((Path(self.temporary.name) / "CAD/v01/Test_v01.f3d").is_file())
+
+    def test_fusions_reason_for_a_failed_export_is_reported(self):
+        self.manager.fail = True
+        self.addin.app.getLastError = lambda: (3, "Component has external references")
+        self.addin.request_export()
+        report = json.loads((Path(self.temporary.name) / "_Info/v01/export_manifest.json").read_text(encoding="utf-8"))
+        self.assertIn("Component has external references", report["files"][0]["error"])
 
     def test_kept_user_stl_is_named_in_the_completion_message(self):
         models = Path(self.temporary.name) / "Models"

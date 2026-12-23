@@ -62,9 +62,9 @@ Existing revisions cannot be renamed through a dedicated command yet. No automat
 
 With `versioned_models` off:
 
-- A complete save replaces the STLs that the design's earlier saves wrote in `Models`.
-- An incomplete or cancelled save changes nothing in `Models`. The STLs it finished
-  are in `_Info/<revision>/STL/`.
+- When every STL exports, they replace the STLs that the design's earlier saves wrote in `Models`.
+- If an STL fails or you stop the save, nothing in `Models` changes. The finished STLs
+  are in `_Info/<revision>/STL/`. A failed F3D or STEP file does not hold back the STLs.
 - If another program locks an STL in `Models`, that file stays old while the others are
   replaced, and the save is reported as incomplete.
 - Your own files and folders stay. If a new STL needs the name of a file you added or

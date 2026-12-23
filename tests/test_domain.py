@@ -451,6 +451,14 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(self.flat_models(directory), {"Base.stl": b"next", "Lid.stl": b"next"})
                 self.assertFalse((Path(directory) / "_Info/v03/STL").exists())
 
+    def test_flat_models_update_when_only_cad_exports_fail(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.flat_save(directory, b"old", "Base", "Old")
+            report = self.flat_save(directory, b"new", "Base", fail=("Test_v02.step",))
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["folders"]["models"], "Models")
+            self.assertEqual(self.flat_models(directory), {"Base.stl": b"new"})
+
     def test_flat_models_keep_a_copy_of_a_users_file_before_replacing_it(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory) / "Models/Base.stl"

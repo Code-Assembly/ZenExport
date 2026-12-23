@@ -95,7 +95,7 @@ def is_export(path, record):
 
 
 def publish_models(project, report, ledger, context_id, logger):
-    """Replace the STLs in Models with the staged set of a complete save."""
+    """Replace the STLs in Models with a complete staged set."""
     models = project / MODEL_DIRECTORY
     models.mkdir(exist_ok=True)
     previous = exported_stls(project)
@@ -144,7 +144,7 @@ def execute_export(project_folder, name, snapshot, settings, export_file,
     Each output is staged beside its destination and published with os.replace.
     A partial version is kept for inspection; it never advances last-success state.
     The manifest, rather than the existence of a version directory, defines success.
-    Without per-revision STLs, they stay beside the manifest until the save is complete.
+    Without per-revision STLs, they stay beside the manifest until every STL is exported.
     """
     project = Path(project_folder)
     versioned = settings["versioned_models"]
@@ -216,12 +216,13 @@ def execute_export(project_folder, name, snapshot, settings, export_file,
     required_failed = any(not item["success"] and item["required"] for item in report["files"])
     report["status"] = "cancelled" if cancelled else ("partial" if required_failed else "success")
     if flat:
-        if report["status"] == "success":
+        stls = [item for item in report["files"] if item["format"] == "stl"]
+        if not cancelled and all(item["success"] for item in stls):
             publish_models(project, report, ledger, context_id, logger)
-            if not all(item["success"] for item in report["files"] if item["required"]):
+            if all(item["success"] for item in stls):
+                report["folders"]["models"] = MODEL_DIRECTORY
+            else:
                 report["status"] = "partial"
-        if report["status"] == "success":
-            report["folders"]["models"] = MODEL_DIRECTORY
         if staging.is_dir() and not any(staging.iterdir()):
             staging.rmdir()
     report["seconds"] = round(time.perf_counter() - started, 4)
