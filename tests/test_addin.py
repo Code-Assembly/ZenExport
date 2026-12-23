@@ -10,8 +10,9 @@ import threading
 from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+import zipfile
 
-from fakes import Body, Component, design
+from fakes import Body, Component, Occurrence, design
 from zenexport.model import bind_context
 from zenexport.storage import ContextStore, atomic_json
 
@@ -365,6 +366,31 @@ class AddinTests(unittest.TestCase):
         self.addin.request_export()
         self.addin.ui.inputBox.assert_not_called()
         self.assertTrue((Path(self.temporary.name) / "CAD/v01/Test_v01.f3d").is_file())
+
+    def test_component_f3d_is_kept_when_fusion_wrote_a_complete_archive(self):
+        self.model.rootComponent.occurrences = [Occurrence(Component("Base", [Body("Body1")]), "Base:1")]
+        original_execute = self.manager.execute
+        for complete, status in ((True, "success"), (False, "partial")):
+            def execute(options):
+                original_execute(options)
+                if Path(options.filename).parent.name != "Base" or options.format != "f3d":
+                    return True
+                # Fusion's answer for a component sketched on another component's face.
+                with zipfile.ZipFile(options.filename, "w") as archive:
+                    archive.writestr("Design", b"base" * 100)
+                if not complete:
+                    content = Path(options.filename).read_bytes()
+                    Path(options.filename).write_bytes(content[:len(content) // 2])
+                return False
+
+            with self.subTest(complete=complete):
+                self.manager.execute = execute
+                self.addin.request_export()
+                revision = max((Path(self.temporary.name) / "CAD").glob("v*"))
+                report = json.loads((Path(self.temporary.name) / "_Info" / revision.name / "export_manifest.json")
+                                    .read_text(encoding="utf-8"))
+                self.assertEqual(report["status"], status)
+                self.assertEqual((revision / "Components/Base/Base.f3d").is_file(), complete)
 
     def test_fusions_reason_for_a_failed_export_is_reported(self):
         self.manager.fail = True

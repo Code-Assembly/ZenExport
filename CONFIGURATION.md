@@ -48,6 +48,11 @@ ZenExport separately through its toolbar command. Set `prompt_revision_name` to
 | `cad` | Yes | Yes | No | No |
 | `backup` | Yes | No | No | No |
 
+Fusion reports a failed F3D export for a component sketched on another component's face,
+although the file it writes opens and can be edited. ZenExport keeps that file when it is
+a complete archive and notes it in the log. The whole-design F3D keeps the link between
+the components.
+
 On Windows, holding Shift while invoking native Save chooses a new destination.
 The separate **ZenExport: Choose Destination** toolbar command works without that shortcut.
 Use it when a copied design should start an independent project instead of inheriting
