@@ -18,7 +18,7 @@ REQUIRED = {
         "BoolValueCommandInput": ("value",),
         "ToolbarPanel": ("controls",),
         "ToolbarControls": ("itemById", "addCommand"),
-        "Document": ("isValid", "name", "dataFile"),
+        "Document": ("isValid", "isSaved", "name", "dataFile"),
         "ProgressDialog": ("show", "hide", "progressValue", "message", "wasCancelled",
                            "isCancelButtonShown", "cancelButtonText"),
         "ApplicationCommandEventArgs": ("commandId", "isCanceled"),

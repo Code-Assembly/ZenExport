@@ -51,4 +51,4 @@ class Occurrence:
 def design(root=None):
     return SimpleNamespace(rootComponent=root or Component("Root"), userParameters=[],
                            parentDocument=SimpleNamespace(name="Untitled", dataFile=None,
-                                                          isValid=True))
+                                                          isValid=True, isSaved=False))
