@@ -66,8 +66,9 @@ MyProject/
   If one fails, or no body is visible, `Models` stays as it was.
 - Your own files stay. If a new STL needs the name of a file you added or changed, yours
   is renamed to `<name>__kept.stl`.
-- When bodies in different components share a name, each STL starts with its component's
-  name; bodies of the top-level component start with the project's name.
+- STLs are named `<component>_<body>.stl`, like `Wheel Axle_Body1.stl`. Top-level bodies, and
+  bodies named like their component, use only the body's name.
+- STLs that ZenExport saved under its earlier names are replaced on the next save.
 - Two designs in one project folder don't remove each other's STLs, but bodies with the
   same name still replace each other. Use a folder per design.
 

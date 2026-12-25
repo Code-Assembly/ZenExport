@@ -312,12 +312,12 @@ class Check:
         wanted = {"Clamp_v01.f3d", "Clamp_v01.step", "Components/Lid/Lid.f3d", "Components/Lid/Lid.step",
                   "preview.png", "save.json"}
         expect(files(folder) == wanted, f"files: {sorted(files(folder))}")
-        expect(self.models() == {"Clamp Body1.stl", "Lid Body1.stl"}, f"Models: {sorted(self.models())}")
+        expect(self.models() == {"Body1.stl", "Lid_Body1.stl"}, f"Models: {sorted(self.models())}")
         expect(self.app.activeDocument.name == "Clamp", f"the tab is named {self.app.activeDocument.name}")
         return f"Saved in {json.loads((folder / 'save.json').read_text(encoding='utf-8'))['seconds']}s"
 
     def millimetres(self):
-        base, lid = (size(self.project / "Models" / name) for name in ("Clamp Body1.stl", "Lid Body1.stl"))
+        base, lid = (size(self.project / "Models" / name) for name in ("Body1.stl", "Lid_Body1.stl"))
         expect((base, lid) == ([20, 30, 10], [10, 10, 10]), f"sizes: base {base}, lid {lid}")
         return f"base {base}, lid {lid}"
 
@@ -338,7 +338,7 @@ class Check:
         folder = self.save(2)
         after = hashes(self.project / "CAD")
         expect(all(after.get(path) == value for path, value in before.items()), "version 1 changed")
-        base = size(self.project / "Models/Clamp Body1.stl")
+        base = size(self.project / "Models/Body1.stl")
         expect(base == [20, 30, 20], f"Models has the wrong size: {base}")
         picture = self.project / "Clamp_latest.png"
         expect(picture.is_file() and picture.read_bytes() == (folder / "preview.png").read_bytes(),
@@ -357,13 +357,13 @@ class Check:
 
     def own_files(self):
         models = self.project / "Models"
-        (models / "Lid Body1.stl").write_text("my edit")
+        (models / "Lid_Body1.stl").write_text("my edit")
         (models / "Mine.stl").write_text("mine")
         self.save(3)
-        expect((models / "Lid Body1__kept.stl").read_text() == "my edit", "the edited STL is gone")
+        expect((models / "Lid_Body1__kept.stl").read_text() == "my edit", "the edited STL is gone")
         expect((models / "Mine.stl").read_text() == "mine", "the added STL is gone")
-        expect(size(models / "Lid Body1.stl") == [10, 10, 10], "the new STL was not saved")
-        expect("Lid Body1__kept.stl" in self.addin.messages[-1], "the message does not name the kept file")
+        expect(size(models / "Lid_Body1.stl") == [10, 10, 10], "the new STL was not saved")
+        expect("Lid_Body1__kept.stl" in self.addin.messages[-1], "the message does not name the kept file")
 
     def stopped(self):
         before = hashes(self.project)

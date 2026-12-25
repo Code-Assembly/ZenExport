@@ -1,6 +1,6 @@
 """Read a Fusion design and write its files."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from functools import partial
 import zipfile
 
@@ -23,7 +23,7 @@ def plan_files(app, design, name, version, settings, log):
     if settings["export_stls"]:
         quality = settings["stl_quality"]
         files += [File(f"STL/{stl}.stl", partial(export, "stl", body, quality=quality))
-                  for stl, body in _stl_names(name, parts)]
+                  for stl, body in _stl_names(parts)]
     if settings["preview"]:
         files.append(File("preview.png", partial(_export_preview, app), required=False))
     return files
@@ -63,19 +63,17 @@ def _visible_parts(design):
     return parts
 
 
-def _stl_names(name, parts):
-    """Name every body that shares its name after its component too, so that reordering
-    components never turns a file into a different part."""
-    bodies = []
-    for index, (folder, _, part_bodies) in enumerate(parts):
-        used = set()
-        bodies += [(name if index == 0 else folder, unique_name(safe_name(body.name), used), body)
-                   for body in part_bodies]
-    count = Counter(body_name.casefold() for _, body_name, _ in bodies)
+def _stl_names(parts):
+    """Name bodies after their component too, so that a new body or another order of
+    components doesn't rename the other STLs. Top-level bodies keep their own name."""
     used = set()
-    for part, body_name, body in bodies:
-        full = f"{part} {body_name}" if count[body_name.casefold()] > 1 else body_name
-        yield unique_name(full, used), body
+    for index, (component, _, bodies) in enumerate(parts):
+        used_here = set()
+        for body in bodies:
+            name = unique_name(safe_name(body.name), used_here)
+            if index and name.casefold() != component.casefold():
+                name = safe_name(f"{component}_{name}")
+            yield unique_name(name, used), body
 
 
 def _export(app, design, log, kind, geometry, path, quality=None):

@@ -149,16 +149,37 @@ class SaveTests(AddinCase):
 
 
 class FileTests(AddinCase):
-    def test_components_and_clashing_bodies(self):
+    def test_stls_are_named_after_component_and_body(self):
         lid, base = Component("Lid", Body("Body1")), Component("Base", Body("Body1"), Body("Ghost", visible=False))
         self.fusion.root.bRepBodies = [Body("Body1"), Body("Pin")]
         self.fusion.root.occurrences = [Occurrence(lid), Occurrence(lid), Occurrence(base),
                                         Occurrence(Component("Hidden", Body("X")), visible=False)]
         self.first_save()
         self.assertEqual({path.name for path in (self.project / "Models").iterdir()},
-                         {"Clamp Body1.stl", "Pin.stl", "Lid Body1.stl", "Base Body1.stl"})
+                         {"Body1.stl", "Pin.stl", "Lid_Body1.stl", "Base_Body1.stl"})
         self.assertEqual({name for name in self.files() if name.startswith("Components/")},
                          {f"Components/{name}/{name}.{kind}" for name in ("Lid", "Base") for kind in ("f3d", "step")})
+
+    def test_a_body_named_like_its_component_is_not_doubled(self):
+        axle = Component("Wheel Axle", Body("wheel axle"), Body("Body1"))
+        self.fusion.root.bRepBodies = []
+        self.fusion.root.occurrences = [Occurrence(axle)]
+        self.first_save()
+        self.assertEqual({path.name for path in (self.project / "Models").iterdir()},
+                         {"wheel axle.stl", "Wheel Axle_Body1.stl"})
+
+    def test_a_long_stl_name_fits_on_disk(self):
+        self.fusion.root.bRepBodies = []
+        self.fusion.root.occurrences = [Occurrence(Component("τ" * 90, Body("λ" * 90), Body("μ" * 90)))]
+        self.first_save()
+        self.assertEqual(len(list((self.project / "Models").iterdir())), 2)
+
+    def test_the_stl_of_an_earlier_naming_is_replaced(self):
+        self.first_save()
+        lid = Occurrence(Component("Lid", *self.fusion.root.bRepBodies))
+        self.fusion.root.bRepBodies, self.fusion.root.occurrences = [], [lid]
+        self.addin.save_active()
+        self.assertEqual({path.name for path in (self.project / "Models").iterdir()}, {"Lid_Body.stl"})
 
     def test_two_bodies_with_one_name_in_the_same_component(self):
         self.fusion.root.bRepBodies = [Body("Pin"), Body("Pin")]

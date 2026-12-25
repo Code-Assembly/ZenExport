@@ -37,7 +37,7 @@ bring over only the ideas that worked.
 ### Files
 
 - Whole design as F3D and STEP, plus F3D and STEP for each component.
-- One STL per visible body, in millimetres. Clashing names get the component name.
+- One STL per visible body, in millimetres. Names start with the component.
 - A preview picture.
 - A link in the project folder to the newest F3D, and a copy of the newest preview.
 - `Models/` holds only the latest STLs. Optionally, each version keeps its own set.
