@@ -136,7 +136,8 @@ from the source design; updating ZenExport does not rewrite old files.
 
 ## 🧰 Everyday controls
 
-- **CTRL + S / ZenExport Save:** export to the remembered project.
+- **CTRL + S / ZenExport Save:** export to the remembered project. If its folder is
+  missing, you can pick where it moved to or a new place.
 - **ZenExport: Choose Destination:** start an independent project in another folder.
 - **ZenExport: Settings:** turn the folder opening, revision-description prompt,
   per-revision STLs and debug log on or off. More in [optional settings](CONFIGURATION.md).

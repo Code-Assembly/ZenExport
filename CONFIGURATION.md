@@ -92,8 +92,21 @@ outside a revision folder move to `Models/_Legacy_unversioned`.
 Only empty old folders are removed.
 
 Existing `session_config.json` bindings are imported without changing the original.
-Ambiguous matches offer a choice of saved destinations. A missing destination is
-reported so you can reconnect its drive or deliberately choose another folder.
+Ambiguous matches offer a choice of saved destinations.
+
+## Missing project folders
+
+If the project folder is gone when you save, ZenExport asks what to do. **Cancel** saves
+nothing, so you can reconnect a drive and save again. **OK** opens a folder picker:
+
+- Pick the project folder, or the folder that contains it, if it was moved or renamed.
+  The project continues there. If the folder contains several copies, pick the one to use.
+- Pick any other folder to continue in a new project folder inside it. Numbering follows
+  the last successful save, so `v15` comes after `v14`. Earlier revisions are not copied.
+- If the folder holds revisions but not this design's last save, ZenExport asks before
+  using it. It may belong to another design or be an older copy.
+
+Later saves use the new folder, even if the old one comes back.
 
 ## Reports and logs
 

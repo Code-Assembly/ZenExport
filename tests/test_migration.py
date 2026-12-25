@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from zenexport.layout import migrate_project_layout
-from zenexport.paths import reserve_version
-from zenexport.storage import ContextStore, atomic_json
+from zenexport.files import atomic_json
+from zenexport.migration import migrate_layout
+from zenexport.project import Project
+from zenexport.store import Store
 
 
 class LayoutMigrationTests(unittest.TestCase):
@@ -58,21 +59,21 @@ class LayoutMigrationTests(unittest.TestCase):
             claims = root / "Revisions/_Info/version_reservations"
             claims.mkdir(parents=True)
             (claims / "v04").touch()
-            result = migrate_project_layout(root)
+            result = migrate_layout(root)
             manifest = self.assert_migrated(root, source.name, expected)
             self.assertEqual(result["manifest_paths"][str(old_manifest.resolve())], str(manifest.resolve()))
             self.assertFalse((root / "Revisions").exists())
             self.assertTrue((root / "_Info/version_reservations/v04").is_file())
             backups = list((root / "_Info/_Migration" / source.name).glob("export_manifest.json.*.bak"))
             self.assertEqual(backups[0].read_bytes(), original_report)
-            self.assertEqual(migrate_project_layout(root)["moved"], 0)
-            self.assertEqual(reserve_version(root, "next change").name, "v05_next-change")
+            self.assertEqual(migrate_layout(root)["moved"], 0)
+            self.assertEqual(Project(root).reserve("next change"), "v05_next-change")
 
     def test_embedded_models_and_component_cad_in_old_cad_history_are_separated(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, _, expected = self.make_snapshot(root, schema=1)
-            migrate_project_layout(root)
+            migrate_layout(root)
             self.assert_migrated(root, source.name, expected)
             self.assertTrue((root / "CAD/v02/Components/Thing/Thing.step").is_file())
             self.assertFalse((root / "CAD/v02/Models").exists())
@@ -87,7 +88,7 @@ class LayoutMigrationTests(unittest.TestCase):
             target.parent.mkdir(parents=True)
             target.write_bytes(b"different-user-file")
             with self.assertRaises(FileExistsError):
-                migrate_project_layout(root)
+                migrate_layout(root)
             self.assertTrue(metadata.is_file())
             self.assertEqual(target.read_bytes(), b"different-user-file")
             self.assertTrue(all(path.read_bytes() == content for path, content in originals.items()))
@@ -99,7 +100,7 @@ class LayoutMigrationTests(unittest.TestCase):
             (root / "Models/Part/Body.stl").write_bytes(b"old-stl")
             (root / "Models/Part/Part.step").write_bytes(b"old-cad")
             (root / "_preview.png").write_bytes(b"old-preview")
-            migrate_project_layout(root)
+            migrate_layout(root)
             self.assertEqual((root / "Models/_Legacy_unversioned/Part/Body.stl").read_bytes(), b"old-stl")
             self.assertEqual((root / "CAD/_Legacy_unversioned/Part/Part.step").read_bytes(), b"old-cad")
             self.assertTrue((root / "_Info/_Legacy_unversioned/_preview.png").is_file())
@@ -111,7 +112,7 @@ class LayoutMigrationTests(unittest.TestCase):
             (root / "Models/Part").mkdir(parents=True)
             (root / "Models/Body.stl").write_bytes(b"latest")
             (root / "Models/Part/Body.stl").write_bytes(b"old-stl")
-            migrate_project_layout(root, flat_models=True)
+            migrate_layout(root, flat_models=True)
             self.assertEqual((root / "Models/Body.stl").read_bytes(), b"latest")
             self.assertEqual((root / "Models/Part/Body.stl").read_bytes(), b"old-stl")
             self.assertFalse((root / "Models/_Legacy_unversioned").exists())
@@ -122,7 +123,7 @@ class LayoutMigrationTests(unittest.TestCase):
             (root / "Models").mkdir()
             for content in (b"first", b"second", b"second", b"third"):
                 (root / "Models/Body.stl").write_bytes(content)
-                migrate_project_layout(root)
+                migrate_layout(root)
             retired = root / "Models/_Legacy_unversioned"
             self.assertEqual({path.name: path.read_bytes() for path in retired.iterdir()},
                              {"Body.stl": b"first", "Body__2.stl": b"second", "Body__3.stl": b"third"})
@@ -135,7 +136,7 @@ class LayoutMigrationTests(unittest.TestCase):
             report["files"][0]["path"] = "../../outside.f3d"
             atomic_json(metadata, report)
             with self.assertRaises(ValueError):
-                migrate_project_layout(root)
+                migrate_layout(root)
             self.assertTrue((source / "CAD/Part_v04.f3d").is_file())
             self.assertFalse((root / "CAD").exists())
 
@@ -143,8 +144,8 @@ class LayoutMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, _, expected = self.make_snapshot(root)
-            with patch("zenexport.layout.os.link", side_effect=OSError("No hard links")):
-                migrate_project_layout(root)
+            with patch("zenexport.migration.os.link", side_effect=OSError("No hard links")):
+                migrate_layout(root)
             self.assert_migrated(root, source.name, expected)
 
     def test_interrupted_metadata_update_is_completed_from_the_journal(self):
@@ -158,11 +159,11 @@ class LayoutMigrationTests(unittest.TestCase):
                     raise OSError("Simulated interruption after payload moves")
                 return original_atomic(path, data)
 
-            with patch("zenexport.layout.atomic_json", side_effect=interrupted):
+            with patch("zenexport.migration.atomic_json", side_effect=interrupted):
                 with self.assertRaises(OSError):
-                    migrate_project_layout(root)
+                    migrate_layout(root)
             self.assertFalse(old_manifest.exists())
-            result = migrate_project_layout(root)
+            result = migrate_layout(root)
             manifest = self.assert_migrated(root, source.name, expected)
             self.assertEqual(result["manifest_paths"][str(old_manifest.resolve())], str(manifest.resolve()))
 
@@ -170,10 +171,10 @@ class LayoutMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             _, old_manifest, _ = self.make_snapshot(root)
-            store = ContextStore(root / "state")
+            store = Store(root / "state")
             store.bind("same-id", str(root), "Part")
             store.record_success("same-id", old_manifest, "same-fingerprint")
-            result = migrate_project_layout(root)
+            result = migrate_layout(root)
             store.relocate_manifests(result["manifest_paths"])
             context = store.get("same-id")
             self.assertTrue(Path(context["last_success_manifest"]).is_file())

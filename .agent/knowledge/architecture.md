@@ -52,12 +52,17 @@ commands. Ακύρωνε το Save και καλούσε αμέσως την ε�
 
 ```text
 ZenExport.py                private module loader, run/stop
-    zenexport/addin.py      Fusion UI, events, main-thread adapter
+    zenexport/addin.py      commands, events, steps of a save
+    zenexport/fusion.py     Fusion exports, dialogs, progress
+    zenexport/saving.py     export plan, staging, outcomes, timings
+    zenexport/project.py    revisions, records and STLs of a project folder
+    zenexport/design.py     context identity, assembly snapshot
+    zenexport/store.py      per-user JSON, rotating logs
+    zenexport/migration.py  earlier project layouts
+    zenexport/legacy.py     project lists from before 6.1
+    zenexport/names.py      safe names, unique allocation, revision names
+    zenexport/files.py      atomic writes, content checks
     zenexport/config.py     IDs, version, profiles, validation
-    zenexport/model.py      context identity, assembly snapshot
-    zenexport/paths.py      safe names, unique allocation, version reservation
-    zenexport/storage.py    per-user JSON, atomic writes, rotating logs
-    zenexport/exporter.py   export plan, staging, outcomes, timings
 
 tests/                      domain + simulated API regressions + packaging
  tools/build_bundle.py      deterministic bundle with explicit source allowlist
@@ -65,7 +70,7 @@ tests/                      domain + simulated API regressions + packaging
  .github/workflows/         automated Windows checks on push/PR
 ```
 
-Μόνο το `addin.py` εισάγει `adsk`. Ο πυρήνας δοκιμάζεται εκτός Fusion.
+Μόνο τα `addin.py` και `fusion.py` εισάγουν `adsk`. Ο πυρήνας δοκιμάζεται εκτός Fusion.
 Το entry point φορτώνει ιδιωτικό namespace, ώστε κοινά ονόματα όπως src/config
 σε άλλα add-ins να μη συγκρούονται. Κάθε subscription ανήκει στο add-in instance
 και αφαιρείται στο stop. Τα command-specific handlers απελευθερώνονται στο destroy.
@@ -234,7 +239,7 @@ _Info/vNN_περιγραφή. Δεν δημιουργείται νέος γον�
 schema γίνεται 3, με paths σχετικά προς το project και ρητή καταγραφή των τριών
 αντίστοιχων διαδρομών. Το παράθυρο φακέλου ανοίγει στη ρίζα του project.
 
-Το layout.py μεταφέρει παλιές κοινές εκδόσεις και ενσωματωμένα Models στους σωστούς
+Το migration.py μεταφέρει παλιές κοινές εκδόσεις και ενσωματωμένα Models στους σωστούς
 φακέλους. Ελέγχει διαδρομές και συγκρούσεις πριν την πρώτη μεταφορά, αποθηκεύει
 αντίγραφα των αρχικών αναφορών, και καταγράφει εκκρεμείς ενημερώσεις σε journal.
 Τα native αρχεία δεν ξαναγράφονται. Σε fallback αντιγραφής ελέγχεται SHA-256 πριν

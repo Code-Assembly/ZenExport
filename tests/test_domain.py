@@ -7,15 +7,24 @@ import unittest
 from unittest.mock import patch
 
 from zenexport.config import DEFAULT_SETTINGS, validate_settings
-from zenexport.exporter import execute_export, plan_exports
-from zenexport.model import bind_context, capture_snapshot, resolve_context
-from zenexport.paths import NameAllocator, reserve_version, revision_id, sanitize_filename
-from zenexport.storage import AmbiguousLegacyContext, ContextStore, atomic_json
+from zenexport.design import bind_context, capture_snapshot, resolve_context
+from zenexport.files import atomic_json
+from zenexport.legacy import AmbiguousProject, find_project, import_projects
+from zenexport.names import NameAllocator, revision_number, sanitize_filename
+from zenexport.project import Project
+from zenexport.saving import plan_exports, run_save
+from zenexport.store import Store
 
 from fakes import Body, Component, Occurrence, design
 
 
-class PathsTests(unittest.TestCase):
+def store_with_old_projects(directory, path):
+    store = Store(directory)
+    import_projects(store, path)
+    return store
+
+
+class NameTests(unittest.TestCase):
     def test_unsafe_and_reserved_names_cannot_escape_destination(self):
         for value in ("..", ".", "CON", "con.txt", "LPT1", "body. ", "a/b\\c", "\x00"):
             result = sanitize_filename(value)
@@ -36,32 +45,35 @@ class PathsTests(unittest.TestCase):
             (cad / "v09").mkdir()
             (cad / "v100").write_text("blocked", encoding="utf-8")
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                folders = list(pool.map(lambda _: reserve_version(directory), range(12)))
+                folders = list(pool.map(lambda _: Project(directory).reserve(), range(12)))
             self.assertEqual(len(set(folders)), 12)
-            self.assertTrue(all(int(path.name[1:]) > 100 for path in folders))
+            self.assertTrue(all(revision_number(name) > 100 for name in folders))
 
     def test_named_revisions_continue_old_and_new_numbering(self):
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             (project / "CAD/v04").mkdir(parents=True)
             (project / "Revisions/v07_older change").mkdir(parents=True)
-            folder = reserve_version(project, "τρύπες M6")
-            self.assertEqual(folder.name, "v08_τρύπες-M6")
-            self.assertEqual(revision_id(folder.name), "v08")
-            self.assertEqual(reserve_version(project).name, "v09")
+            self.assertEqual(Project(project).reserve("τρύπες M6"), "v08_τρύπες-M6")
+            self.assertEqual(Project(project).reserve(), "v09")
+
+    def test_numbering_continues_after_a_revision_kept_elsewhere(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(Project(directory).reserve(after=14), "v15")
+            self.assertEqual(Project(directory).reserve(after=3), "v16")
 
     def test_concurrent_different_descriptions_cannot_claim_the_same_number(self):
         with tempfile.TemporaryDirectory() as directory:
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-                folders = list(pool.map(lambda index: reserve_version(directory, f"change {index}"), range(12)))
-            self.assertEqual(len({revision_id(path.name) for path in folders}), 12)
-            self.assertEqual({revision_id(path.name) for path in folders}, {f"v{i:02d}" for i in range(1, 13)})
+                folders = list(pool.map(lambda index: Project(directory).reserve(f"change {index}"), range(12)))
+            self.assertEqual(len({revision_number(name) for name in folders}), 12)
+            self.assertEqual({revision_number(name) for name in folders}, set(range(1, 13)))
 
     def test_revision_description_cannot_escape_its_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             parent = Path(directory) / "CAD"
             for label in ("../outside", "", "..", "a/b\\c", "CON", "long name " * 50):
-                folder = reserve_version(directory, label)
+                folder = parent / Project(directory).reserve(label)
                 self.assertEqual(folder.parent, parent)
                 self.assertLessEqual(len(folder.name), 65)
                 self.assertNotIn(" ", folder.name)
@@ -80,7 +92,7 @@ class StorageTests(unittest.TestCase):
                 "old-revision": {"root": str(project), "name": "patterns", "hash": "old-hash"},
             }})
             original = legacy.read_bytes()
-            store = ContextStore(base / "state", legacy)
+            store = store_with_old_projects(base / "state", legacy)
             model = design()
             model.parentDocument.name = "patterns_v01.f3d"
             context = resolve_context(model, store)
@@ -89,7 +101,7 @@ class StorageTests(unittest.TestCase):
             key = bind_context(model, store, project, context["name"], context["context_id"])
             reopened = design()
             reopened.parentDocument.name = "patterns v2"
-            recovered = resolve_context(reopened, ContextStore(base / "state"))
+            recovered = resolve_context(reopened, Store(base / "state"))
             self.assertEqual(recovered["context_id"], key)
             self.assertEqual(Path(recovered["root"]).resolve(), project.resolve())
             self.assertNotIn("hash", store.data["legacy_contexts"]["patterns"])
@@ -105,8 +117,8 @@ class StorageTests(unittest.TestCase):
                 "Part": {"root": str(base / "old/Part"), "name": "Part"},
                 "old-revision": {"root": str(current), "name": "Part"},
             }})
-            store = ContextStore(base / "state", legacy)
-            context = store.find_legacy_context("part_v03")
+            store = store_with_old_projects(base / "state", legacy)
+            context = find_project(store, "part_v03")
             self.assertEqual(Path(context["root"]).resolve(), current.resolve())
 
     def test_legacy_lookup_does_not_choose_between_two_existing_same_name_projects(self):
@@ -120,9 +132,9 @@ class StorageTests(unittest.TestCase):
                 "Part": {"root": str(first), "name": "Part"},
                 "old-revision": {"root": str(second), "name": "Part"},
             }})
-            store = ContextStore(base / "state", legacy)
-            with self.assertRaises(AmbiguousLegacyContext) as raised:
-                store.find_legacy_context("Part_v01")
+            store = store_with_old_projects(base / "state", legacy)
+            with self.assertRaises(AmbiguousProject) as raised:
+                find_project(store, "Part_v01")
             self.assertEqual(len(raised.exception.candidates), 2)
 
     def test_untitled_legacy_migration_requires_an_exact_old_revision(self):
@@ -137,9 +149,9 @@ class StorageTests(unittest.TestCase):
                 "revision-B": {"root": str(second), "name": "B"},
                 "Untitled": {"root": str(first), "name": "Untitled"},
             }})
-            store = ContextStore(base / "state", legacy)
-            self.assertIsNone(store.find_legacy_context("Untitled"))
-            self.assertEqual(Path(store.find_legacy_context("Untitled", "revision-B")["root"]).resolve(),
+            store = store_with_old_projects(base / "state", legacy)
+            self.assertIsNone(find_project(store, "Untitled"))
+            self.assertEqual(Path(find_project(store, "Untitled", "revision-B")["root"]).resolve(),
                              second.resolve())
 
     def test_legacy_lookup_keeps_known_missing_destination_instead_of_initializing(self):
@@ -148,28 +160,28 @@ class StorageTests(unittest.TestCase):
             missing = base / "disconnected/Part"
             legacy = base / "session_config.json"
             atomic_json(legacy, {"contexts": {"Part": {"root": str(missing), "name": "Part"}}})
-            store = ContextStore(base / "state", legacy)
-            self.assertEqual(Path(store.find_legacy_context("Part_v01")["root"]).resolve(), missing.resolve())
+            store = store_with_old_projects(base / "state", legacy)
+            self.assertEqual(Path(find_project(store, "Part_v01")["root"]).resolve(), missing.resolve())
             self.assertFalse(missing.exists())
 
     def test_legacy_migration_preserves_current_contexts_and_settings(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
-            store = ContextStore(base / "state")
+            store = Store(base / "state")
             store.settings["open_folder"] = False
             store.bind("modern-id", str(base), "Modern")
             legacy = base / "session_config.json"
             atomic_json(legacy, {"contexts": {"Modern": {"root": str(base / "old"), "name": "Modern"}}})
-            migrated = ContextStore(base / "state", legacy)
+            migrated = store_with_old_projects(base / "state", legacy)
             self.assertFalse(migrated.settings["open_folder"])
             self.assertEqual(migrated.get("modern-id")["root"], str(base))
-            self.assertIsNone(migrated.find_legacy_context("DifferentProject_v01"))
+            self.assertIsNone(find_project(migrated, "DifferentProject_v01"))
 
     def test_failed_atomic_write_preserves_existing_config(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
             atomic_json(path, {"before": True})
-            with patch("zenexport.storage.os.replace", side_effect=OSError("disk unavailable")):
+            with patch("zenexport.files.os.replace", side_effect=OSError("disk unavailable")):
                 with self.assertRaises(OSError):
                     atomic_json(path, {"after": True})
             self.assertEqual(json.loads(path.read_text()), {"before": True})
@@ -180,7 +192,7 @@ class StorageTests(unittest.TestCase):
             path = Path(directory) / "config.json"
             path.write_text("broken", encoding="utf-8")
             with self.assertRaises(ValueError):
-                ContextStore(directory)
+                Store(directory)
             self.assertEqual(path.read_text(), "broken")
 
     def test_settings_validate_types_and_profiles(self):
@@ -192,7 +204,7 @@ class StorageTests(unittest.TestCase):
 
     def test_two_untitled_designs_and_revision_changes_keep_separate_contexts(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(directory)
+            store = Store(directory)
             first, second = design(), design()
             first_id = bind_context(first, store, Path(directory) / "A", "A")
             second_id = bind_context(second, store, Path(directory) / "B", "B")
@@ -206,7 +218,7 @@ class StorageTests(unittest.TestCase):
 
     def test_first_archive_identity_and_legacy_attribute_migration(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(directory)
+            store = Store(directory)
             model = design()
             model.rootComponent.attributes.add("ZenExport", "LocalPath", directory)
             model.rootComponent.attributes.add("ZenExport", "ProjectName", "Legacy")
@@ -215,11 +227,11 @@ class StorageTests(unittest.TestCase):
             key = bind_context(model, store, directory, context["name"])
             self.assertEqual(model.rootComponent.attributes.itemByName("ZenExport", "ContextId").value, key)
             reopened = design(model.rootComponent)
-            self.assertEqual(resolve_context(reopened, ContextStore(directory))["context_id"], key)
+            self.assertEqual(resolve_context(reopened, Store(directory))["context_id"], key)
 
     def test_design_saved_by_the_pre_6_fork_resumes_its_project(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(Path(directory) / "state")
+            store = Store(Path(directory) / "state")
             project = Path(directory) / "Clamp"
             project.mkdir()
 
@@ -239,7 +251,7 @@ class StorageTests(unittest.TestCase):
 
     def test_current_binding_wins_over_the_pre_6_fork_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(directory)
+            store = Store(directory)
             model = design()
             model.attributes.add("ZenExport", "root", str(Path(directory) / "old"))
             key = bind_context(model, store, directory, "Current")
@@ -247,7 +259,7 @@ class StorageTests(unittest.TestCase):
 
     def test_cloud_file_identity_survives_missing_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(directory)
+            store = Store(directory)
             first = design()
             first.parentDocument.dataFile = SimpleNamespace(id="cloud-file-123")
             key = bind_context(first, store, directory, "Cloud")
@@ -290,7 +302,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(len(snapshot.components), 3)
         self.assertEqual(sum(len(target.bodies) for target in snapshot.components), 3)
         jobs = plan_exports(snapshot, "Test", "v01", DEFAULT_SETTINGS)
-        self.assertEqual(len(jobs), len({job.relative_path.casefold() for job in jobs}))
+        self.assertEqual(len(jobs), len({job.path.casefold() for job in jobs}))
 
     def test_repeated_native_component_is_exported_once_and_hidden_parent_is_skipped(self):
         part = Component("Part", [Body("Body")])
@@ -349,8 +361,8 @@ class ExportTests(unittest.TestCase):
 
     def test_complete_snapshot_is_versioned_and_contains_truthful_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
-            first, report = execute_export(directory, "Test", self.snapshot, self.settings, self.write)
-            second, _ = execute_export(directory, "Test", self.snapshot, self.settings, self.write)
+            first, report = run_save(directory, "Test", self.snapshot, self.settings, self.write)
+            second, _ = run_save(directory, "Test", self.snapshot, self.settings, self.write)
             self.assertEqual((first.name, second.name), ("v01", "v02"))
             self.assertEqual(report["status"], "success")
             self.assertEqual(json.loads((Path(directory) / "_Info" / first.name / "export_manifest.json").read_text())["status"], "success")
@@ -363,7 +375,7 @@ class ExportTests(unittest.TestCase):
         root.occurrences = [Occurrence(Component("Bracket", [Body("Arm")]), "Bracket:1")]
         jobs = plan_exports(capture_snapshot(design(root)), "Test", "v01",
                             dict(DEFAULT_SETTINGS, versioned_models=True))
-        self.assertEqual([job.relative_path for job in jobs if job.format == "stl"],
+        self.assertEqual([job.path for job in jobs if job.format == "stl"],
                          ["Models/v01/Base.stl", "Models/v01/Bracket/Arm.stl"])
 
     def test_flat_models_keep_only_the_latest_stls_in_the_models_root(self):
@@ -371,9 +383,9 @@ class ExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             models = Path(directory) / "Models"
             old = capture_snapshot(design(Component("Root", [Body("Renamed")])))
-            execute_export(directory, "Test", old, settings, self.write)
+            run_save(directory, "Test", old, settings, self.write)
             (models / "notes.txt").write_bytes(b"user file")
-            folder, report = execute_export(directory, "Test", self.snapshot, settings, self.write)
+            folder, report = run_save(directory, "Test", self.snapshot, settings, self.write)
             self.assertEqual(report["folders"]["models"], "Models")
             self.assertEqual(sorted(path.name for path in models.iterdir()), ["Body.stl", "notes.txt"])
             self.assertEqual(report["removed_files"], ["Models/Renamed.stl"])
@@ -385,12 +397,12 @@ class ExportTests(unittest.TestCase):
         old = capture_snapshot(design(Component("Root", [Body("Renamed"), Body("Replaced")])))
         with tempfile.TemporaryDirectory() as directory:
             models = Path(directory) / "Models"
-            execute_export(directory, "Test", old, settings, self.write)
+            run_save(directory, "Test", old, settings, self.write)
             (models / "Downloaded.stl").write_bytes(b"user file")
             (models / "Replaced.stl").write_bytes(b"repaired by the user")
             with next(Path(directory).glob("_Info/v01/*.jsonl")).open("a") as ledger:
                 ledger.write('{"format": "stl", "pa')
-            _, report = execute_export(directory, "Test", self.snapshot, settings, self.write)
+            _, report = run_save(directory, "Test", self.snapshot, settings, self.write)
             self.assertEqual(sorted(path.name for path in models.iterdir()),
                              ["Body.stl", "Downloaded.stl", "Replaced.stl"])
             self.assertEqual(report["removed_files"], ["Models/Renamed.stl"])
@@ -400,15 +412,15 @@ class ExportTests(unittest.TestCase):
         engine = capture_snapshot(design(Component("Root", [Body("V8 engine")])))
         with tempfile.TemporaryDirectory() as directory:
             for expected in ("v01", "v02"):
-                folder, _ = execute_export(directory, "Test", engine, settings, self.write)
+                folder, _ = run_save(directory, "Test", engine, settings, self.write)
                 self.assertEqual(folder.name, expected)
 
     def test_flat_models_survive_a_failed_or_cad_only_save(self):
         settings = dict(self.settings, versioned_models=False)
         with tempfile.TemporaryDirectory() as directory:
-            execute_export(directory, "Test", self.snapshot, settings, self.write)
-            execute_export(directory, "Test", self.snapshot, settings, lambda *args: False)
-            execute_export(directory, "Test", self.snapshot, dict(settings, profile="cad"), self.write)
+            run_save(directory, "Test", self.snapshot, settings, self.write)
+            run_save(directory, "Test", self.snapshot, settings, lambda *args: False)
+            run_save(directory, "Test", self.snapshot, dict(settings, profile="cad"), self.write)
             self.assertEqual((Path(directory) / "Models/Body.stl").read_bytes(), b"fake-export-payload")
 
     def test_flat_models_name_every_clashing_body_after_its_component(self):
@@ -418,18 +430,19 @@ class ExportTests(unittest.TestCase):
             root.occurrences = occurrences
             jobs = plan_exports(capture_snapshot(design(root)), "Test", "v01",
                                 dict(DEFAULT_SETTINGS, versioned_models=False))
-            self.assertEqual({job.relative_path: job.geometry for job in jobs if job.format == "stl"},
-                             {"Models/Test Body1.stl": root.bRepBodies[0], "Models/Pin.stl": root.bRepBodies[1],
-                              "Models/Lid Body1.stl": parts[0].component.bRepBodies[0],
-                              "Models/Base Body1.stl": parts[1].component.bRepBodies[0]})
+            self.assertEqual({job.path: job.geometry for job in jobs if job.format == "stl"},
+                             {"_Info/v01/STL/Test Body1.stl": root.bRepBodies[0],
+                              "_Info/v01/STL/Pin.stl": root.bRepBodies[1],
+                              "_Info/v01/STL/Lid Body1.stl": parts[0].component.bRepBodies[0],
+                              "_Info/v01/STL/Base Body1.stl": parts[1].component.bRepBodies[0]})
 
     def flat_save(self, directory, content, *names, fail=(), **options):
         def write(job, path):
             Path(path).write_bytes(content)
-            return Path(job.relative_path).name not in fail
+            return Path(job.path).name not in fail
 
         snapshot = capture_snapshot(design(Component("Root", [Body(name) for name in names])))
-        return execute_export(directory, "Test", snapshot, dict(self.settings, versioned_models=False),
+        return run_save(directory, "Test", snapshot, dict(self.settings, versioned_models=False),
                               write, **options)[1]
 
     @staticmethod
@@ -507,7 +520,7 @@ class ExportTests(unittest.TestCase):
                     if mode == "exception":
                         raise RuntimeError("Translator failed")
                     return mode != "false"
-                folder, report = execute_export(directory, "Test", self.snapshot, self.settings, fail)
+                folder, report = run_save(directory, "Test", self.snapshot, self.settings, fail)
                 self.assertEqual(report["status"], "partial")
                 self.assertTrue(all(not item["success"] for item in report["files"]))
                 self.assertFalse(list(folder.rglob("*.f3d")))
@@ -515,12 +528,12 @@ class ExportTests(unittest.TestCase):
 
     def test_failure_does_not_overwrite_history_or_advance_success_marker(self):
         with tempfile.TemporaryDirectory() as directory:
-            store = ContextStore(Path(directory) / "state")
+            store = Store(Path(directory) / "state")
             store.bind("id", directory, "Test")
-            first, report = execute_export(directory, "Test", self.snapshot, self.settings, self.write)
+            first, report = run_save(directory, "Test", self.snapshot, self.settings, self.write)
             store.record_success("id", Path(directory) / "_Info" / first.name / "export_manifest.json", self.snapshot.fingerprint)
             original = (first / "Test_v01.f3d").read_bytes()
-            second, report = execute_export(directory, "Test", self.snapshot, self.settings, lambda *args: False)
+            second, report = run_save(directory, "Test", self.snapshot, self.settings, lambda *args: False)
             self.assertEqual(report["status"], "partial")
             self.assertEqual((first / "Test_v01.f3d").read_bytes(), original)
             self.assertIn("v01", store.get("id")["last_success_manifest"])
@@ -528,7 +541,7 @@ class ExportTests(unittest.TestCase):
 
     def test_cancel_between_files_keeps_partial_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
-            folder, report = execute_export(directory, "Test", self.snapshot, self.settings, self.write,
+            folder, report = run_save(directory, "Test", self.snapshot, self.settings, self.write,
                                              progress=lambda index, total, path: index < 1)
             self.assertEqual(report["status"], "cancelled")
             self.assertEqual(len(report["files"]), 1)
@@ -546,8 +559,8 @@ class ExportTests(unittest.TestCase):
         root.occurrences = [Occurrence(Component("Part", [Body("Body")]), "Part:1")]
         snapshot = capture_snapshot(design(root))
         with tempfile.TemporaryDirectory() as directory:
-            with patch("zenexport.exporter.Path.mkdir", new=restricted_mkdir):
-                folder, report = execute_export(directory, "Test", snapshot, self.settings, self.write)
+            with patch("pathlib.Path.mkdir", new=restricted_mkdir):
+                folder, report = run_save(directory, "Test", snapshot, self.settings, self.write)
             self.assertEqual(report["status"], "partial")
             self.assertTrue((folder / "Test_v01.f3d").is_file())
             self.assertIn("read-only", report["files"][-1]["error"])
@@ -556,7 +569,7 @@ class ExportTests(unittest.TestCase):
         def writer(job, path):
             return False if job.format == "png" else self.write(job, path)
         with tempfile.TemporaryDirectory() as directory:
-            _, report = execute_export(directory, "Test", self.snapshot, DEFAULT_SETTINGS, writer)
+            _, report = run_save(directory, "Test", self.snapshot, DEFAULT_SETTINGS, writer)
             self.assertEqual(report["status"], "success")
             self.assertFalse(report["files"][-1]["success"])
 
@@ -571,8 +584,8 @@ class ExportTests(unittest.TestCase):
         root.occurrences = [Occurrence(Component("Part", [Body("Body")]), "Part:1")]
         snapshot = capture_snapshot(design(root))
         with tempfile.TemporaryDirectory() as directory:
-            folder, report = execute_export(directory, "Test", snapshot, DEFAULT_SETTINGS, self.write,
-                                             revision_name="τρύπες M6")
+            folder, report = run_save(directory, "Test", snapshot, DEFAULT_SETTINGS, self.write,
+                                             description="τρύπες M6")
             self.assertEqual(folder.name, "v01_τρύπες-M6")
             self.assertEqual(report["version"], "v01")
             self.assertEqual(report["revision_name"], "τρύπες M6")

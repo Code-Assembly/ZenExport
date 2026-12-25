@@ -44,26 +44,38 @@
             <Component Id="RuntimeInit" Directory="RuntimeDir" Guid="*" Win64="yes">
                 <File Id="RuntimeInitFile" Source="zenexport/__init__.py" KeyPath="yes" />
             </Component>
-            <Component Id="RuntimeConfig" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimeConfigFile" Source="zenexport/config.py" KeyPath="yes" />
-            </Component>
-            <Component Id="RuntimePaths" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimePathsFile" Source="zenexport/paths.py" KeyPath="yes" />
-            </Component>
-            <Component Id="RuntimeStorage" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimeStorageFile" Source="zenexport/storage.py" KeyPath="yes" />
-            </Component>
-            <Component Id="RuntimeModel" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimeModelFile" Source="zenexport/model.py" KeyPath="yes" />
-            </Component>
-            <Component Id="RuntimeExporter" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimeExporterFile" Source="zenexport/exporter.py" KeyPath="yes" />
-            </Component>
             <Component Id="RuntimeAddin" Directory="RuntimeDir" Guid="*" Win64="yes">
                 <File Id="RuntimeAddinFile" Source="zenexport/addin.py" KeyPath="yes" />
             </Component>
-            <Component Id="RuntimeLayout" Directory="RuntimeDir" Guid="*" Win64="yes">
-                <File Id="RuntimeLayoutFile" Source="zenexport/layout.py" KeyPath="yes" />
+            <Component Id="RuntimeConfig" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeConfigFile" Source="zenexport/config.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeDesign" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeDesignFile" Source="zenexport/design.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeFiles" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeFilesFile" Source="zenexport/files.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeFusion" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeFusionFile" Source="zenexport/fusion.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeLegacy" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeLegacyFile" Source="zenexport/legacy.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeMigration" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeMigrationFile" Source="zenexport/migration.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeNames" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeNamesFile" Source="zenexport/names.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeProject" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeProjectFile" Source="zenexport/project.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeSaving" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeSavingFile" Source="zenexport/saving.py" KeyPath="yes" />
+            </Component>
+            <Component Id="RuntimeStore" Directory="RuntimeDir" Guid="*" Win64="yes">
+                <File Id="RuntimeStoreFile" Source="zenexport/store.py" KeyPath="yes" />
             </Component>
 
         </ComponentGroup>
