@@ -6,68 +6,32 @@ ZenExport is a free Autodesk Fusion add-in that saves local **F3D, STEP and STL*
 files into matching, named revision folders. Choose a project folder once, then
 keep working and saving. A small gift from **EsKay-Labs** to fellow makers. 🎁
 
-**6.2.0 Preview · Tested on macOS only · MIT license**
+**7.0.0 Preview · Tested on macOS only · MIT license**
 
-> **This is the Code-Assembly fork.** ZenExport is EsKay-Labs' idea and work. This
-> branch is an experiment with a new implementation of it, described in
+> **This is the Code-Assembly fork.** ZenExport is EsKay-Labs' idea and work. This version
+> keeps the idea and most features of their 6.2.0, with new code described in
 > [DESIGN.md](DESIGN.md). **It has only been tested on a Mac.** It is written to work on
 > Windows too, but nobody has tried it there.
-> The downloads below are the original EsKay-Labs builds; to use this version, install
-> it manually from this repository's source.
+> The original is at [EsKay-Labs/ZenExport](https://github.com/EsKay-Labs/ZenExport), with
+> its own version numbers and installers.
 
-[📦 Downloads](https://github.com/EsKay-Labs/ZenExport/releases/tag/v6.2.0) ·
-[🐛 Report a problem](https://github.com/EsKay-Labs/ZenExport/issues) ·
+[📦 Download](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.0.zip) ·
 [📜 License](LICENSE)
 
-## 🚀 1. Choose how to install
+## 🚀 1. Install
 
-Both options install the same add-in. You do **not** need to install Python.
-If you already use ZenExport, stop the old copy before switching to the new one.
-Run only one copy at a time.
+You do **not** need to install Python. If you already use ZenExport, stop the old copy
+before switching to the new one. Run only one copy at a time.
 
-### Option 1: automatic installer
-
-**🪟 Windows**
-
-1. Download [ZenExport-6.2.0-Windows-Setup.exe](https://github.com/EsKay-Labs/ZenExport/releases/download/v6.2.0/ZenExport-6.2.0-Windows-Setup.exe).
-2. Open it. The installer selects the folder and copies the files for your user.
-3. Restart Fusion.
-
-> **⚠️ Windows warning — please read before downloading**
->
-> Windows SmartScreen may show **“Windows protected your PC”** and
-> **“Publisher: Unknown publisher.”** This has been observed with this release:
-> the installer is **not digitally signed** and has no established publisher reputation.
->
-> Automated installation tests do not remove this warning or establish Windows trust.
-> **If you prefer not to run the unsigned EXE, use Option 2 below to install manually.**
-
-**🍎 macOS**
-
-1. Download the ZIP for your Mac: [Apple silicon — M1/M2/M3 and later](https://github.com/EsKay-Labs/ZenExport/releases/download/v6.2.0/ZenExport-6.2.0-macOS-arm64.zip)
-   or [Intel](https://github.com/EsKay-Labs/ZenExport/releases/download/v6.2.0/ZenExport-6.2.0-macOS-x86_64.zip).
-2. Unzip it and open **ZenExport-Setup.app**.
-3. Restart Fusion.
-
-The Mac installer is not notarized, so macOS may also warn or block it.
-You can use the manual option below instead.
-
-The installers work offline and do not require administrator access. Reopening one
-updates or repairs its installation while retaining settings and exported projects.
-
-### Option 2: manual installation — Windows or macOS
-
-Use this option if you prefer to install the files yourself instead of running an installer.
-
-1. Download the [portable ZenExport-6.2.0.zip](https://github.com/EsKay-Labs/ZenExport/releases/download/v6.2.0/ZenExport-6.2.0.zip)
+1. Download [ZenExport 7.0.0](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.0.zip)
    and extract it.
-2. Open **ZenExport.bundle**. Copy its **Contents** folder to a permanent location,
-   such as your Documents folder, and rename that copied folder **ZenExport**.
+2. Rename the extracted folder to **ZenExport**, and move it to a permanent location such as
+   your Documents folder.
 3. In Fusion, open **Utilities → Add-Ins → Scripts and Add-Ins**.
 4. Click **+ / Add**, then choose your **ZenExport** folder.
 5. Select **ZenExport**, click **Run**, and enable **Run on Startup**.
 
-The folder you select must contain these items together:
+The folder you select must contain these items, among others:
 
 ```text
 ZenExport/
@@ -78,7 +42,9 @@ ZenExport/
 ```
 
 Keep that folder in place after installation. Fusion loads the add-in from it.
-Manual installation uses the same code and preview release; it does not run the Setup EXE.
+
+There are no ready-made installers for this version. The ones from EsKay-Labs install the
+original. You can [build your own](HOW_TO_BUILD_MSI.md).
 
 **Linux:** no native package is supplied because
 [Autodesk Fusion supports Windows and macOS](https://www.autodesk.com/support/technical/article/caas/sfdcarticles/sfdcarticles/Is-there-any-way-to-install-Fusion-360-in-Linux.html).
@@ -175,14 +141,14 @@ from the source design; updating ZenExport does not rewrite old files.
 
 | | This version |
 | --- | --- |
-| **macOS** (Apple silicon, Fusion 2707.1.38) | All 16 checks pass in Fusion, 25 December 2026 |
+| **macOS** (Apple silicon, Fusion 2707.1.38) | 17 of the 18 checks pass in Fusion, 25 December 2026. The last, for projects from the previous version, passed earlier that day |
 | **Windows** | Not tested in Fusion |
 | **Intel Mac** | Not tested in Fusion |
 | **Installers** | Not tested with this version |
 
 The checks save test designs with Fusion's own exporter. They cover the exported files,
 STL sizes, version numbers, your own files in `Models`, stopping a save, reopening an F3D,
-moved projects and projects from the previous version. To run them on your computer, add
+moved projects, projects from the previous version and inserted parts. To run them on your computer, add
 the `tools/FusionCheck` folder under **Scripts and Add-Ins** and run **FusionCheck**. It
 writes a report to `ZenExportCheck` on your Desktop.
 
@@ -199,9 +165,8 @@ A few useful limits:
 
 ## 🤝 Need a hand?
 
-[Report a problem](https://github.com/EsKay-Labs/ZenExport/issues) with your Fusion
-version, what you tried and the error message. Remove personal paths/project details
-before sharing logs.
+Please don't report problems with this version to EsKay-Labs, because the code is different.
+Remove personal paths and project details before sharing logs.
 
 - [Settings, older projects and troubleshooting](CONFIGURATION.md)
 - [Build, install and uninstall details](HOW_TO_BUILD_MSI.md)
