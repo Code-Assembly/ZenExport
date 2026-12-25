@@ -168,7 +168,7 @@ The commands are under **Utilities → Add-Ins**:
 
 | | This version |
 | --- | --- |
-| **macOS** (Apple silicon, Fusion 2707.1.38) | 15 checks passed in Fusion, 25 December 2026. The link to the newest F3D is newer and not tested in Fusion yet |
+| **macOS** (Apple silicon, Fusion 2707.1.38) | All 16 checks pass in Fusion, 25 December 2026 |
 | **Windows** | Not tested in Fusion |
 | **Intel Mac** | Not tested in Fusion |
 | **Installers** | Not tested with this version |
