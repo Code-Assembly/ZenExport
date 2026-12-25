@@ -1,3 +1,50 @@
+# ZenExport 7.0.0 preview (Code-Assembly fork)
+
+Released: 2026-12-25.
+
+ZenExport is EsKay-Labs' idea and work. This version of the Code-Assembly fork keeps the idea
+and most features of their 6.2.0, with new code. From here the fork has its own version
+numbers. They don't match EsKay-Labs' releases.
+
+## New
+
+- **Insert Part** adds STEP and F3D files from your disk to a Hybrid or Assembly design,
+  without uploading them. The button is in the ribbon's **Insert** group.
+- A version appears only when it is finished. A crash or a stop leaves nothing behind.
+- A missing project folder offers a folder picker.
+- `<project>_latest.f3d` links to the newest Fusion file, and `<project>_latest.png` is a copy
+  of the newest preview.
+- Every setting is in **ZenExport: Settings**.
+
+## Changed
+
+- STLs of parts inside a component are named `<component>_<body>.stl`.
+- `Models/` holds only the latest STLs. A setting keeps a set for every version too.
+- Each version has one `save.json`, and each project one `_Info/project.json`. They replace the
+  manifests, event logs and number reservations.
+- Settings are in `zenexport.json`. The old `config.json` is read once and left unchanged.
+
+## Removed
+
+- The `full`, `cad` and `backup` profiles. Tick-boxes in the settings replace them.
+- Moving folder layouts from before 6.1. Old files stay where they are, and numbering continues
+  after them.
+- Shift+Save on Windows. Use the **ZenExport Save** button.
+
+## Upgrading
+
+Projects, F3Ds and settings from 6.0 to 6.2 continue as they are. Stop the old add-in before
+starting this one. See [projects from earlier versions](CONFIGURATION.md#projects-from-earlier-versions).
+
+## Verification and limits
+
+- Tested in Fusion 2707.1.38 on macOS (Apple silicon) only, not on Windows or an Intel Mac.
+- 115 automated tests pass on Python 3.10 and 3.13.
+- No installers are published for this version.
+- Parts can't be inserted into a Part design, and F3Z files can't be inserted.
+
+---
+
 # ZenExport 6.2.0 preview — double-click installation
 
 Released: 2026-10-28.

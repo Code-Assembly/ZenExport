@@ -5,22 +5,18 @@
 Press Save in Fusion and get a numbered copy of the design on your own disk, with the
 latest STLs ready for the slicer. Never lose a file, and never need to think about it.
 
-ZenExport is EsKay-Labs' idea and work. This is an experiment to see whether a clean
-implementation can do it better, using what the original and its testing taught us. It
-stays on its own branch unless it wins.
+ZenExport is EsKay-Labs' idea and work. This is a clean implementation of it, using what the
+original and its testing taught us. It replaced the earlier code in version 7.0.0.
 
 ## What better means
 
-Compared with `main`, using the same designs:
+Compared with the earlier code, using the same designs:
 
 - **Safer:** a crash, a stop or a full disk at any point leaves earlier saves and your own
   files untouched, and no half-finished version. Tested by interrupting it at every step.
 - **Simpler to use:** fewer questions, and every setting in one dialog.
 - **Simpler inside:** clearly less code for the same features, and fewer files per save.
 - **No worse:** the same exported files, save times and Fusion test results.
-
-If it doesn't beat `main` on the first three and match it on the last, we keep `main` and
-bring over only the ideas that worked.
 
 ## Features
 

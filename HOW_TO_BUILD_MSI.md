@@ -1,6 +1,6 @@
 # Building and validating ZenExport distribution
 
-## Native offline installers (6.2.0)
+## Native offline installers (7.0.0)
 
 Build each installer on its native OS with Python 3.13:
 
@@ -9,7 +9,7 @@ python -m pip install -r requirements-build.txt
 python tools/build_installer.py
 ```
 
-Windows creates `dist/ZenExport-6.2.0-Windows-Setup.exe`: a windowed, self-contained
+Windows creates `dist/ZenExport-7.0.0-Windows-Setup.exe`: a windowed, self-contained
 EXE with embedded Python and the complete offline payload. It does not request
 administrator access. macOS creates `ZenExport-Setup.app` and an architecture-labelled
 ZIP (`arm64` or `x86_64`) with executable permissions preserved by `ditto`.
@@ -36,7 +36,7 @@ No registry, system-wide settings, network request or Fusion preference edit is 
 Windows:
 
 ```powershell
-python tools/test_installer_headless.py dist/ZenExport-6.2.0-Windows-Setup.exe
+python tools/test_installer_headless.py dist/ZenExport-7.0.0-Windows-Setup.exe
 ```
 
 macOS:
@@ -73,7 +73,7 @@ Run from the repository root with Python 3.10 or newer:
 py -3.13 tools/build_bundle.py
 ```
 
-This creates `dist/ZenExport-6.2.0.zip` and a SHA-256 sidecar. Extract the ZIP to obtain
+This creates `dist/ZenExport-7.0.0.zip` and a SHA-256 sidecar. Extract the ZIP to obtain
 `ZenExport.bundle`. The bundle includes PackageContents.xml, the Fusion entry point,
 its .manifest, all eight runtime modules, the README, and the MIT license. It excludes session_config.json,
 per-user configuration, logs, tests, development tools, and unrelated project files.
@@ -96,13 +96,13 @@ From the repository root, with the WiX tools available on PATH:
 ```powershell
 New-Item -ItemType Directory -Path dist -Force
 candle.exe -arch x64 installer_source.wxs -out dist/installer_source.wixobj
-light.exe dist/installer_source.wixobj -out dist/ZenExport-6.2.0.msi
+light.exe dist/installer_source.wixobj -out dist/ZenExport-7.0.0.msi
 ```
 
 The source now includes each runtime file as an individual installer component and
 never installs personal context state. Runtime settings/logs are created separately
 in the user's writable ZenExport data directory. The original UpgradeCode is retained.
-The product version, bundle version, and Python runtime version are all 6.2.0.
+The product version, bundle version, and Python runtime version are all 7.0.0.
 
 ## Release acceptance
 
