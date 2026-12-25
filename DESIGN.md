@@ -28,6 +28,7 @@ bring over only the ideas that worked.
 
 - Cmd+S / Ctrl+S makes a local save instead of a Fusion cloud save. Can be turned off.
 - **Save** and **Save as new project** buttons in the toolbar.
+- **Insert Part** copies local STEP and F3D files into the design as components.
 - The first save asks for a folder and a project name. Later saves don't ask.
 - Each save gets the next number and an optional description: `v15_wider-base`.
       The description box names the project.

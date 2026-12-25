@@ -7,9 +7,11 @@ from pathlib import Path
 REQUIRED = {
     "core": {
         "Application": ("get", "getLastError",
-                        "activeProduct", "activeDocument", "activeViewport", "userInterface"),
+                        "activeProduct", "activeDocument", "activeViewport", "userInterface",
+                        "importManager"),
+        "ImportManager": ("createSTEPImportOptions", "createFusionArchiveImportOptions", "importToTarget"),
         "UserInterface": ("commandDefinitions", "allToolbarPanels", "commandStarting",
-                          "messageBox", "createFolderDialog", "inputBox", "createProgressDialog"),
+                          "messageBox", "createFolderDialog", "createFileDialog", "inputBox", "createProgressDialog"),
         "Command": ("execute", "isExecutedWhenPreEmpted", "commandInputs"),
         "CommandDefinition": ("commandCreated", "deleteMe"),
         "CommandDefinitions": ("itemById", "addButtonDefinition"),
@@ -20,6 +22,7 @@ REQUIRED = {
         "ListItem": ("name",),
         "DropDownStyles": ("TextListDropDownStyle",),
         "FolderDialog": ("title", "folder", "showDialog"),
+        "FileDialog": ("title", "filter", "isMultiSelectEnabled", "showOpen", "filenames"),
         "DialogResults": ("DialogOK",),
         "MessageBoxButtonTypes": ("OKCancelButtonType",),
         "Attributes": ("itemByName", "add"),
