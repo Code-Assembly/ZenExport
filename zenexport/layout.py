@@ -29,6 +29,38 @@ def unused_path(path, source):
     return candidate
 
 
+def is_revision(path):
+    try:
+        revision_id(path.name)
+        return path.is_dir()
+    except ValueError:
+        return False
+
+
+def has_revisions(folder):
+    return any(is_revision(path) for category in (CAD_DIRECTORY, LEGACY_REVISION_DIRECTORY)
+               if (folder / category).is_dir() for path in (folder / category).iterdir())
+
+
+def holds_last_save(folder, context):
+    """Whether folder contains the last successful save recorded for context, wherever it was."""
+    recorded = context.get("last_success_manifest")
+    if not recorded:
+        return False
+    manifest = folder / INFO_DIRECTORY / Path(recorded).parent.name / MANIFEST_FILENAME
+    try:
+        return json.loads(manifest.read_text(encoding="utf-8"))["fingerprint"] == context.get("fingerprint")
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def last_version(context):
+    try:
+        return int(revision_id(Path(context.get("last_success_manifest") or "").parent.name)[1:])
+    except ValueError:
+        return 0
+
+
 def migrate_project_layout(project_folder, flat_models=False):
     """Move only inside the named project; never replace a conflicting file.
 
@@ -47,13 +79,6 @@ def migrate_project_layout(project_folder, flat_models=False):
         if resolved == root or root not in resolved.parents:
             raise ValueError(f"Migration path is outside the project: {path}")
         return path
-
-    def is_revision(path):
-        try:
-            revision_id(path.name)
-            return path.is_dir()
-        except ValueError:
-            return False
 
     def relative_target(label, relative):
         relative = Path(relative)

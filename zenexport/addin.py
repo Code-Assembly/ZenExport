@@ -13,7 +13,7 @@ import adsk.fusion
 from .config import (COMMAND_ID, COMMAND_NAME, DESTINATION_COMMAND_ID, PANEL_ID,
                      SAVE_COMMANDS, SETTING_TOGGLES, SETTINGS_COMMAND_ID, VERSION)
 from .exporter import execute_export, plan_exports
-from .layout import migrate_project_layout
+from .layout import has_revisions, holds_last_save, last_version, migrate_project_layout
 from .model import bind_context, capture_snapshot, file_identity, resolve_context
 from .paths import design_display_name, sanitize_filename
 from .storage import AmbiguousLegacyContext, ContextStore, create_logger, runtime_directory
@@ -239,6 +239,28 @@ class ZenExportAddin:
         folder = Path(dialog.folder) / name
         return folder.resolve(), name
 
+    def replace_missing(self, context, name):
+        """Ask where a project whose folder is gone should continue."""
+        dialogs = adsk.core.DialogResults
+        ok_cancel = adsk.core.MessageBoxButtonTypes.OKCancelButtonType
+        if self.ui.messageBox(f"The saved project folder is unavailable:\n{context['root']}\n\n"
+                              "Click OK to choose the folder if it moved, or a new place to continue.\n"
+                              "Click Cancel to stop, for example to reconnect the drive. "
+                              "Nothing has been saved yet.", "ZenExport", ok_cancel) != dialogs.DialogOK:
+            return None
+        dialog = self.ui.createFolderDialog()
+        dialog.title = f"ZenExport: Select the {name} folder, or a parent folder for a new one"
+        if dialog.showDialog() != dialogs.DialogOK:
+            return None
+        picked = Path(dialog.folder).resolve()
+        folder = picked if has_revisions(picked) else picked / name
+        if (has_revisions(folder) and not holds_last_save(folder, context)
+                and self.ui.messageBox(f"This folder has revisions, but not the last save of {name}:\n{folder}\n\n"
+                                       "Click OK to continue there only if it belongs to this design.",
+                                       "ZenExport", ok_cancel) != dialogs.DialogOK):
+            return None
+        return folder
+
     def rename_tab(self, document, name):
         # Fusion allows renaming only before the first cloud save.
         try:
@@ -248,6 +270,7 @@ class ZenExportAddin:
             self.logger.exception("Could not rename the tab to %s", name)
 
     def export(self, design, document, force_new):
+        after = 0
         try:
             context = None if force_new else resolve_context(design, self.store)
         except AmbiguousLegacyContext as error:
@@ -268,12 +291,12 @@ class ZenExportAddin:
             context = error.candidates[choice - 1]
         if context:
             folder = Path(context["root"])
-            if not folder.is_dir():
-                self.ui.messageBox(f"The saved project folder is unavailable:\n{folder}\n\n"
-                                   "Reconnect the drive or use ZenExport: Choose Destination.\n"
-                                   "No new project was created.", "ZenExport")
-                return
             name = sanitize_filename(context.get("name") or design_display_name(document.name))
+            if not folder.is_dir():
+                folder = self.replace_missing(context, name)
+                if folder is None:
+                    return
+                after = last_version(context)
             self.logger.info("Resuming saved project: %s", folder)
         else:
             destination = self.choose_destination(document)
@@ -347,7 +370,8 @@ class ZenExportAddin:
         try:
             version_folder, report = execute_export(folder, name, snapshot, settings, write,
                                                      progress=update, logger=self.logger,
-                                                     revision_name=revision_name, context_id=context_id)
+                                                     revision_name=revision_name, context_id=context_id,
+                                                     after=after)
         finally:
             progress.hide()
         if report["status"] == "success":

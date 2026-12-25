@@ -120,6 +120,8 @@ class AddinTests(unittest.TestCase):
         for name in ("CustomEventHandler", "ApplicationCommandEventHandler",
                      "CommandCreatedEventHandler", "CommandEventHandler"):
             setattr(core, name, object)
+        core.DialogResults = SimpleNamespace(DialogOK=0, DialogCancel=1)
+        core.MessageBoxButtonTypes = SimpleNamespace(OKCancelButtonType=1)
         fusion.Design = SimpleNamespace(cast=lambda value: value if value is self.model else None)
         fusion.MeshRefinementSettings = SimpleNamespace(MeshRefinementHigh=3, MeshRefinementMedium=2,
                                                         MeshRefinementLow=1)
@@ -311,14 +313,80 @@ class AddinTests(unittest.TestCase):
             self.assertEqual(legacy.read_text(encoding="utf-8"), content)
             addin.stop()
 
-    def test_known_missing_project_does_not_create_a_replacement(self):
-        self.addin.store.bind("missing-id", str(Path(self.temporary.name) / "disconnected"), "Missing")
-        self.model.rootComponent.attributes.add("ZenExport", "ContextId", "missing-id")
-        self.addin.choose_destination = Mock(side_effect=AssertionError("Should not initialize a replacement"))
+    def save_with_project_moved(self, *answers, pick=None):
+        """Save three revisions of Clamp, rename its folder to Moved, then save again."""
+        base = Path(self.temporary.name).resolve()
+        (base / "Clamp").mkdir()
+        bind_context(self.model, self.addin.store, base / "Clamp", "Clamp")
+        for _ in range(3):
+            self.addin.request_export()
+        (base / "Clamp").rename(base / "Moved")
+        self.manager.formats.clear()
+        self.messages.clear()
+        replies = iter(answers)
+
+        def message_box(*args):
+            self.messages.append(args)
+            return next(replies, 0)
+
+        self.addin.ui.messageBox = message_box
+        dialog = SimpleNamespace(folder=str(base / pick) if pick else "", showDialog=lambda: 0 if pick else 1)
+        self.addin.ui.createFolderDialog = Mock(return_value=dialog)
+        state = self.addin.store.path.read_bytes()
         self.addin.request_export()
-        self.addin.choose_destination.assert_not_called()
+        self.state_changed = self.addin.store.path.read_bytes() != state
+        return base
+
+    def test_declining_to_replace_a_missing_project_changes_nothing(self):
+        base = self.save_with_project_moved(1)
+        self.assertIn("unavailable", self.messages[0][0])
+        self.addin.ui.createFolderDialog.assert_not_called()
         self.assertEqual(self.manager.formats, [])
-        self.assertIn("unavailable", self.messages[-1][0])
+        self.assertFalse((base / "Clamp").exists())
+        self.assertFalse(self.state_changed)
+
+    def test_cancelling_the_folder_dialog_changes_nothing(self):
+        base = self.save_with_project_moved(0)
+        self.addin.ui.createFolderDialog.assert_called_once()
+        self.assertEqual(self.manager.formats, [])
+        self.assertFalse((base / "Clamp").exists())
+        self.assertFalse(self.state_changed)
+
+    def test_moved_project_continues_where_it_is_now(self):
+        base = self.save_with_project_moved(0, pick="Moved")
+        self.assertTrue((base / "Moved/CAD/v04/Clamp_v04.f3d").is_file())
+        self.assertEqual(len(self.messages), 2)  # The question and the result.
+        self.assertEqual([path.name for path in (base / "Moved/Models").iterdir()], ["Body.stl"])
+        self.addin.request_export()
+        self.assertTrue((base / "Moved/CAD/v05").is_dir())
+        self.addin.ui.createFolderDialog.assert_called_once()
+
+    def test_picking_the_parent_of_a_moved_project_finds_it(self):
+        base = self.save_with_project_moved(1, pick="Drive")
+        (base / "Drive").mkdir()
+        (base / "Moved").rename(base / "Drive/Clamp")
+        self.addin.request_export()
+        self.assertTrue((base / "Drive/Clamp/CAD/v04/Clamp_v04.f3d").is_file())
+        self.assertEqual(len(self.messages), 3)  # Declined, asked again, then the result.
+
+    def test_missing_project_restarts_elsewhere_with_the_next_number(self):
+        base = self.save_with_project_moved(0, pick="Other")
+        self.assertEqual([path.name for path in (base / "Other/Clamp/CAD").iterdir()], ["v04"])
+        self.assertFalse((base / "Moved/CAD/v04").exists())
+
+    def test_folder_with_another_designs_revisions_can_be_refused(self):
+        other = Path(self.temporary.name) / "Bracket/CAD/v07"
+        other.mkdir(parents=True)
+        self.save_with_project_moved(0, 1, pick="Bracket")
+        self.assertIn("Bracket", self.messages[1][0])
+        self.assertEqual(self.manager.formats, [])
+        self.assertEqual(list(other.parent.iterdir()), [other])
+        self.assertFalse(self.state_changed)
+
+    def test_folder_with_another_designs_revisions_can_be_accepted(self):
+        (Path(self.temporary.name) / "Bracket/CAD/v07").mkdir(parents=True)
+        base = self.save_with_project_moved(0, 0, pick="Bracket")
+        self.assertTrue((base / "Bracket/CAD/v08/Clamp_v08.f3d").is_file())
 
     def test_ambiguous_legacy_projects_offer_existing_folders_without_browsing(self):
         base = Path(self.temporary.name)

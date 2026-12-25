@@ -50,6 +50,11 @@ class PathsTests(unittest.TestCase):
             self.assertEqual(revision_id(folder.name), "v08")
             self.assertEqual(reserve_version(project).name, "v09")
 
+    def test_numbering_continues_after_a_revision_kept_elsewhere(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(reserve_version(directory, after=14).name, "v15")
+            self.assertEqual(reserve_version(directory, after=3).name, "v16")
+
     def test_concurrent_different_descriptions_cannot_claim_the_same_number(self):
         with tempfile.TemporaryDirectory() as directory:
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:

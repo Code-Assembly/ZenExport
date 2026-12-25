@@ -48,19 +48,20 @@ def revision_id(folder_name):
     return f"v{int(match.group(1)):02d}"
 
 
-def reserve_version(project_folder, revision_name="", models=True):
+def reserve_version(project_folder, revision_name="", models=True, after=0):
     """Claim a numeric ID atomically, then create its optionally named folder.
 
     CAD, Models, metadata, and older Revisions folders share one sequence. Numeric
     reservation files prevent concurrent saves with different descriptions from
     claiming the same number. Each revision gets matching CAD/_Info folders, plus
-    Models when STLs are kept per revision.
+    Models when STLs are kept per revision. Numbers start above after, the last
+    revision of a project that is now elsewhere.
     """
     project = Path(project_folder)
     cad = project / CAD_DIRECTORY
     reservations = project / INFO_DIRECTORY / "version_reservations"
     reservations.mkdir(parents=True, exist_ok=True)
-    maximum = 0
+    maximum = after
     for directory in (cad, project / MODEL_DIRECTORY, project / INFO_DIRECTORY,
                       project / LEGACY_REVISION_DIRECTORY, reservations,
                       project / LEGACY_REVISION_DIRECTORY / INFO_DIRECTORY / "version_reservations"):

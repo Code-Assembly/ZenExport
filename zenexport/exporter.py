@@ -138,7 +138,7 @@ def publish_models(project, report, ledger, context_id, logger):
 
 
 def execute_export(project_folder, name, snapshot, settings, export_file,
-                   progress=None, logger=None, revision_name="", context_id=None):
+                   progress=None, logger=None, revision_name="", context_id=None, after=0):
     """export_file(job, temporary_path) must return a truthful success boolean.
 
     Each output is staged beside its destination and published with os.replace.
@@ -149,7 +149,7 @@ def execute_export(project_folder, name, snapshot, settings, export_file,
     project = Path(project_folder)
     versioned = settings["versioned_models"]
     flat = not versioned and PROFILES[settings["profile"]]["stl"]
-    folder = reserve_version(project, revision_name, models=versioned)
+    folder = reserve_version(project, revision_name, models=versioned, after=after)
     staging = project / INFO_DIRECTORY / folder.name / "STL"
     version = revision_id(folder.name)
     jobs = plan_exports(snapshot, name, version, settings, folder.name)
