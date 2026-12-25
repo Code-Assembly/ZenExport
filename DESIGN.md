@@ -112,7 +112,8 @@ if you go back. It won't know about projects started with the new one.
 
 - New automated tests, one group per feature above, against a simulated Fusion.
 - Copies of real project folders from the current version, to prove they continue.
-- The full Fusion test on macOS. Windows would be untested, and the README would say so.
+- The full Fusion test on macOS, with `tools/FusionCheck`. Windows is untested, and the
+  README says so.
 
 ## Credit and licence
 

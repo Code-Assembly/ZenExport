@@ -3,10 +3,16 @@
 You can use ZenExport without changing any settings. Start with the
 [installation and first-save guide](README.md).
 
+This version has only been tested on a Mac. Windows details below are untested.
+
 ## Settings
 
 Everything is in **ZenExport: Settings**, under **Utilities → Add-Ins**. Changes apply
 from the next save.
+
+<img src="docs/images/settings.png" alt="The ZenExport settings dialog" width="800">
+
+The picture shows one setup; the table lists the defaults.
 
 | Setting | On by default | What it does |
 | --- | --- | --- |
