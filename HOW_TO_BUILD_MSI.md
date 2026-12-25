@@ -1,42 +1,43 @@
-# Building and validating ZenExport distribution
+# How to build an installer
 
-## Native offline installers (7.0.0)
+This guide is for people who want to package ZenExport for others. To use ZenExport yourself,
+follow the [README](README.md#install) instead.
 
-Build each installer on its native OS with Python 3.13:
+There are three kinds of package:
 
-```powershell
+| Package | For | Status |
+| --- | --- | --- |
+| [Installer](#build-the-installer) | Windows and macOS | Built and tested by GitHub, but not tried with Fusion |
+| [ZIP file](#build-the-zip-file) | Installing by hand | Contents tested, but not tried with Fusion |
+| [MSI file](#build-the-msi-file) | Windows, for all users | Never built or tested |
+
+EsKay-Labs created the installer and its tests.
+
+## Build the installer
+
+Build on the system that the installer is for. A Mac with Apple silicon and an Intel Mac each
+need their own build. You need Python 3.13.
+
+```sh
 python -m pip install -r requirements-build.txt
 python tools/build_installer.py
 ```
 
-Windows creates `dist/ZenExport-7.0.0-Windows-Setup.exe`: a windowed, self-contained
-EXE with embedded Python and the complete offline payload. It does not request
-administrator access. macOS creates `ZenExport-Setup.app` and an architecture-labelled
-ZIP (`arm64` or `x86_64`) with executable permissions preserved by `ditto`.
-Build separately on each Mac architecture. No native Linux target is provided.
-Every distributable has a `.sha256` sidecar.
+The result is in the `dist` folder:
 
-The default target is the current user's `Autodesk/FusionAddins/ZenExport` directory,
-under Windows APPDATA or macOS Library/Application Support. Fusion documents this as
-an automatic discovery path. The installed manifest sets `runOnStartup: true`.
-One recognized legacy AddIns installation is adopted instead if present. Multiple
-legacy copies, unrelated nonempty targets, links/junctions and development checkouts
-are refused; separately registered source copies under Scripts remain untouched.
+- **Windows:** `ZenExport-7.0.1-Windows-Setup.exe`
+- **macOS:** `ZenExport-Setup.app`, and a ZIP file for `arm64` or `x86_64`
 
-The shared engine verifies the embedded SHA-256 payload, stages writes, backs up the
-previous installation in a sibling `.zenexport-install-backups` directory, and rolls
-back a failed directory publication. Unknown custom files survive upgrade. The
-receipt `.zenexport-install.json` records file ownership: uninstall only deletes
-unchanged owned files and preserves user edits, settings, logs and exported projects.
-The sibling lock file remains available for coordination. Upgrades refuse downgrades.
-No registry, system-wide settings, network request or Fusion preference edit is needed.
+Each file to share has a `.sha256` file, so that people can check their download.
 
-### Headless verification of the actual executable
+### Test the installer
+
+The test uses a temporary user folder. It does not start Fusion or change your own files.
 
 Windows:
 
 ```powershell
-python tools/test_installer_headless.py dist/ZenExport-7.0.0-Windows-Setup.exe
+python tools/test_installer_headless.py dist/ZenExport-7.0.1-Windows-Setup.exe
 ```
 
 macOS:
@@ -45,75 +46,72 @@ macOS:
 python tools/test_installer_headless.py dist/ZenExport-Setup.app/Contents/MacOS/ZenExport-Setup
 ```
 
-The smoke test uses an isolated temporary user profile with spaces/Greek characters,
-limits PATH so no external Python is available, and tests automatic target discovery,
-payload hashes, repeat installation, upgrade, repair, backups, uninstall and unrelated
-folder refusal. It verifies private settings and CAD/STL fixtures remain unchanged.
-It does not launch, terminate or automate Fusion. Unit tests also cover failed-publish
-rollback, downgrades, malicious payload paths, symlinks/Windows junctions and adoption.
-GitHub Actions builds and runs these tests on Windows, Apple silicon and Intel macOS.
+### What the installer does
 
-For unattended deployment, the EXE/app executable accepts `--silent`, `--target PATH`,
-`--report result.json`, and `--uninstall`. Normal double-click installation needs no
-arguments. To uninstall, run the same installer executable with `--silent --uninstall`;
-add `--target` only if using an explicitly overridden installation path.
+It works offline, includes Python, and does not need administrator rights.
 
-Installers are currently unsigned/ad-hoc signed and not notarized. User-facing
-SmartScreen/Gatekeeper prompts and Fusion discovery/startup require separate live
-acceptance. Do not bypass OS protections or claim that CI validates downloaded-app
-approval. Future signing must use the project's own trusted signing identities.
-The packaged INSTALLER_NOTICES.txt includes Python and PyInstaller licensing notices.
+- **Where it installs:** in the user's `Autodesk/FusionAddins/ZenExport` folder. On Windows this
+  is under `%APPDATA%`, and on macOS under `~/Library/Application Support`. Fusion looks for
+  add-ins there. If it finds one older copy in Fusion's `API/AddIns` folder, it updates that copy
+  instead.
+- **When it stops:** if it finds several old copies, a folder with other files, a linked folder,
+  a copy of the source code, or a newer version.
+- **When it updates:** it first saves the old copy in `.zenexport-install-backups`, next to the
+  installation. If the update fails, it puts the old copy back.
+- **When it uninstalls:** it deletes only the files that it installed and that nobody changed.
+  Settings, logs and projects stay.
 
+### Run it without windows
 
-## Portable bundle (verified)
+| Option | What it does |
+| --- | --- |
+| `--silent` | Shows no windows |
+| `--target PATH` | Installs in another folder |
+| `--report result.json` | Saves the result in a file |
+| `--uninstall` | Removes ZenExport |
 
-Run from the repository root with Python 3.10 or newer:
+To uninstall, run the same installer with `--silent --uninstall`. If you installed with
+`--target`, add the same `--target` again.
 
-```powershell
-py -3.13 tools/build_bundle.py
+### Security warnings
+
+The installers are not signed with a trusted certificate, and Apple has not checked them.
+Windows and macOS may therefore warn people or block the installer. Do not tell people to turn
+off their security settings. They can install by hand instead.
+
+`INSTALLER_NOTICES.txt` in the installer has the licences of Python and PyInstaller. Keep it
+there.
+
+## Build the ZIP file
+
+You need Python 3.10 or later.
+
+```sh
+python tools/build_bundle.py
 ```
 
-This creates `dist/ZenExport-7.0.0.zip` and a SHA-256 sidecar. Extract the ZIP to obtain
-`ZenExport.bundle`. The bundle includes PackageContents.xml, the Fusion entry point,
-its .manifest, all eight runtime modules, the README, and the MIT license. It excludes session_config.json,
-per-user configuration, logs, tests, development tools, and unrelated project files.
-Repeated builds from identical source bytes with the same Python/zlib toolchain
-produce identical ZIP bytes.
+This makes `dist/ZenExport-7.0.1.zip` and its `.sha256` file. The ZIP file contains
+`ZenExport.bundle`, with the add-in, the README and the license. It does not contain settings,
+logs, tests or tools.
 
-Bundle generation and payload completeness are tested. Fusion's discovery and loading
-of this bundle have not been tested during the infrastructure refactor. Retain the
-manual Scripts and Add-Ins loading route until the live acceptance checklist passes.
+## Build the MSI file
 
-## Optional Windows MSI (source corrected; build/install pending)
+Nobody has built or tested the MSI file. Use the installer unless you need an MSI.
 
-`installer_source.wxs` targets WiX v3 syntax and a machine-wide 64-bit installation
-under `C:\ProgramData\Autodesk\ApplicationPlugins\ZenExport.bundle`.
-WiX is not installed in the current environment, so no MSI was produced or installed.
-Use an existing trusted WiX v3 toolchain if MSI packaging is required.
-
-From the repository root, with the WiX tools available on PATH:
+It installs for all users, in `C:\ProgramData\Autodesk\ApplicationPlugins\ZenExport.bundle`. You
+need WiX version 3.
 
 ```powershell
 New-Item -ItemType Directory -Path dist -Force
 candle.exe -arch x64 installer_source.wxs -out dist/installer_source.wixobj
-light.exe dist/installer_source.wixobj -out dist/ZenExport-7.0.0.msi
+light.exe dist/installer_source.wixobj -out dist/ZenExport-7.0.1.msi
 ```
 
-The source now includes each runtime file as an individual installer component and
-never installs personal context state. Runtime settings/logs are created separately
-in the user's writable ZenExport data directory. The original UpgradeCode is retained.
-The product version, bundle version, and Python runtime version are all 7.0.0.
+## Before you share a package
 
-## Release acceptance
-
-1. Run automated checks in README, and create the bundle.
-2. Compile/link MSI if distributing one, inspect its payload, and test install,
-   upgrade, and uninstall on a clean Windows environment.
-3. Confirm Fusion discovers exactly one installed copy. Stop any development copy
-   before loading the installed one.
-4. Complete the README live acceptance checklist, including reopening the first F3D
-   and a linked assembly recovery test.
-5. Sign distributable installers through the project's release process, if applicable.
-
-Do not infer live Fusion compatibility or successful MSI installation from ZIP creation
-or XML parsing alone.
+1. Run the [automated tests](DEVELOPMENT.md#run-the-automated-tests).
+2. Install the package on a clean computer that has Fusion.
+3. Check that Fusion lists ZenExport once, and shows the right version.
+4. Save a design, then open the saved F3D file.
+5. Install the new version over an older one, then uninstall it. Check that your projects and
+   settings are still there.

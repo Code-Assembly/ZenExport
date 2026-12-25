@@ -12,8 +12,8 @@ original and its testing taught us. It replaced the earlier code in version 7.0.
 
 Compared with the earlier code, using the same designs:
 
-- **Safer:** a crash, a stop or a full disk at any point leaves earlier saves and your own
-  files untouched, and no half-finished version. Tested by interrupting it at every step.
+- **Safer:** if a save is interrupted or the disk is full, earlier versions and your own files
+  do not change, and there is no half-finished version. The tests interrupt a save at every step.
 - **Simpler to use:** fewer questions, and every setting in one dialog.
 - **Simpler inside:** clearly less code for the same features, and fewer files per save.
 - **No worse:** the same exported files, save times and Fusion test results.
@@ -96,8 +96,8 @@ ZenTest/
 | `zenexport/project.py` | versions, `Models/`, project ID | no |
 | `zenexport/settings.py` | settings, known projects, reading the old `config.json` | no |
 
-The existing `config.json` is read once and left alone, so the current version still works
-if you go back. It won't know about projects started with the new one.
+The old `config.json` is read once and does not change, so the old version still works if you
+go back. It won't know about projects that you started with the new one.
 
 ### Fusion behaviour to respect
 
@@ -105,17 +105,17 @@ if you go back. It won't know about projects started with the new one.
 - STL units must be set to millimetres; Fusion otherwise uses the design's units.
 - Fusion reports failure for a component sketched on another component's face, although the
   F3D is complete. A complete archive counts as saved.
-- Everything runs on Fusion's main thread. Custom events were refused in an earlier test.
+- Everything runs on Fusion's main thread, because Fusion refused custom events in a test.
 - A tab can be renamed only before its first cloud save.
 
 ## Checks
 
-- New automated tests, one group per feature above, against a simulated Fusion.
-- Copies of real project folders from the current version, to prove they continue.
-- The full Fusion test on macOS, with `tools/FusionCheck`. Windows is untested, and the
-  README says so.
+- Automated tests, with a simulated Fusion.
+- `tools/FusionCheck`, in the real Fusion. It has only been run on macOS.
+
+See [how to test changes](DEVELOPMENT.md).
 
 ## Credit and licence
 
-MIT, as now, with the original notice unchanged. The README keeps crediting EsKay-Labs as
+MIT, with the original notice unchanged. The README keeps crediting EsKay-Labs as
 the original author and links to their project.

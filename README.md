@@ -1,176 +1,150 @@
-# 🛠️ ZenExport
+# ZenExport
 
-### ⌨️ CTRL + S → your CAD files and printable parts, together.
+ZenExport is a free add-in for Autodesk Fusion. Press Save, and it puts a numbered copy of
+your design on your own disk, with the STL files ready for your slicer.
 
-ZenExport is a free Autodesk Fusion add-in that saves local **F3D, STEP and STL**
-files into matching, named revision folders. Choose a project folder once, then
-keep working and saving. A small gift from **EsKay-Labs** to fellow makers. 🎁
+**Version 7.0.1 preview · Tested on macOS only · MIT license**
 
-**7.0.0 Preview · Tested on macOS only · MIT license**
+[Download](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.1.zip) ·
+[Install](#install) · [First save](#make-your-first-save) · [Settings](CONFIGURATION.md) ·
+[Release notes](RELEASE_NOTES.md)
 
-> **This is the Code-Assembly fork.** ZenExport is EsKay-Labs' idea and work. This version
-> keeps the idea and most features of their 6.2.0, with new code described in
-> [DESIGN.md](DESIGN.md). **It has only been tested on a Mac.** It is written to work on
-> Windows too, but nobody has tried it there.
-> The original is at [EsKay-Labs/ZenExport](https://github.com/EsKay-Labs/ZenExport), with
-> its own version numbers and installers.
+> **Before you start:** this is a preview. Try it with a test design first, and keep separate
+> backups. Nobody has tried this version in Fusion on Windows or on an Intel Mac.
 
-[📦 Download](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.0.zip) ·
-[📜 License](LICENSE)
+## Credit and inspiration
 
-## 🚀 1. Install
+ZenExport was created by **EsKay-Labs**, who shared it as a gift to the maker community. The
+idea, the name and most of the features are theirs. The installers and part of the build
+tools are also their work. Thank you!
 
-You do **not** need to install Python. If you already use ZenExport, stop the old copy
-before switching to the new one. Run only one copy at a time.
+- **Original project:** [EsKay-Labs/ZenExport](https://github.com/EsKay-Labs/ZenExport)
+- **This project:** a fork by Code-Assembly, based on their version 6.2.0, with new add-in code
 
-1. Download [ZenExport 7.0.0](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.0.zip)
-   and extract it.
-2. Rename the extracted folder to **ZenExport**, and move it to a permanent location such as
-   your Documents folder.
-3. In Fusion, open **Utilities → Add-Ins → Scripts and Add-Ins**.
-4. Click **+ / Add**, then choose your **ZenExport** folder.
-5. Select **ZenExport**, click **Run**, and enable **Run on Startup**.
+### How this version differs
 
-The folder you select must contain these items, among others:
+| | Original 6.2.0 | This version |
+| --- | --- | --- |
+| **STL files** | A new set in `Models` for each version | Only the latest set in `Models`. You can choose to keep every set |
+| **STL names** | The body, in a folder for each component | The component and the body, such as `Wheel_Body1.stl` |
+| **Interrupted save** | Can leave part of a version, with a report | Leaves no version behind |
+| **Settings** | A settings file that you edit | A settings window in Fusion |
+| **What to export** | Three profiles: `full`, `cad` and `backup` | A tick-box for each type of file |
+| **Local parts** | Not available | **Insert Part** adds STEP and F3D files from your disk |
+| **Newest files** | Look in the newest version's folder | A link to the newest design and a copy of its preview |
+| **Missing project folder** | Asks you to reconnect the drive or choose another folder | Also finds a project that you moved or renamed, and continues its numbering |
+| **Installers** | For Windows and macOS | None. You install it by hand |
 
-```text
-ZenExport/
-├── ZenExport.py
-├── ZenExport.manifest
-└── zenexport/
-    └── all included Python modules
-```
+The two projects have separate version numbers. The same number does not mean the same version.
 
-Keep that folder in place after installation. Fusion loads the add-in from it.
+## Install
 
-There are no ready-made installers for this version. The ones from EsKay-Labs install the
-original. You can [build your own](HOW_TO_BUILD_MSI.md).
+You do not need to install Python. If you already use ZenExport, stop the old copy in Fusion
+first. Run only one copy at a time.
 
-**Linux:** no native package is supplied because
-[Autodesk Fusion supports Windows and macOS](https://www.autodesk.com/support/technical/article/caas/sfdcarticles/sfdcarticles/Is-there-any-way-to-install-Fusion-360-in-Linux.html).
+1. [Download ZenExport 7.0.1](https://github.com/Code-Assembly/ZenExport/archive/refs/tags/v7.0.1.zip)
+   and unzip it.
+2. Rename the unzipped folder to **ZenExport**.
+3. Move the folder to a place where it can stay, such as your Documents folder. Fusion loads
+   the add-in from there.
+4. In Fusion, open **Utilities → Add-Ins → Scripts and Add-Ins**.
+5. Click **+ / Add** and choose your **ZenExport** folder.
+6. Select **ZenExport**, click **Run**, and turn on **Run on Startup**.
 
-## ⌨️ 2. Make your first save
+If Fusion does not accept the folder, check that `ZenExport.py`, `ZenExport.manifest` and the
+`zenexport` folder are directly inside it.
 
-On macOS, use **⌘ Cmd + S** for the native Save shortcut.
+Fusion does not run on Linux, so ZenExport does not either.
 
-1. Open a disposable test design in Fusion and press **CTRL + S**.
-2. Choose where to keep your project and give its folder a name.
+## Make your first save
+
+1. Open a test design in Fusion.
+2. Press **Cmd+S** on a Mac or **Ctrl+S** on Windows.
+3. Choose where to keep the project, and give it a name.
 
    <img src="docs/images/project-name.png" alt="ZenExport asking for the project name" width="800">
 
-3. Optionally describe what changed, for example **M6 holes**. This becomes part of the
-   version's folder name.
+4. Describe what changed, for example "M6 holes". You can leave this empty.
 
    <img src="docs/images/description.png" alt="ZenExport asking what changed in the design" width="800">
 
-On later saves, ZenExport remembers the destination and creates a new revision.
-Leave the description blank for a number only, or cancel to leave without creating it.
+ZenExport remembers the project. The next time you save, it makes the next version. Click
+**Cancel** to leave without saving.
 
-> **How CTRL + S works:** Save interception is enabled by default. ZenExport creates
-> local exports **instead of Fusion's native/cloud save**; it does not do both.
-> To keep native Save, turn off **Use Fusion's Save shortcut** in the settings and use the **ZenExport Save** toolbar
-> command separately. See [optional settings](CONFIGURATION.md).
->
-> Fusion may still show **Unsaved: Changes may be lost** after a ZenExport save. It means
-> the design isn't in Fusion's cloud; your files are in the project folder.
+> **ZenExport replaces Fusion's own Save.** While it uses the Save shortcut, your design is
+> saved to your disk and **not** to Fusion's cloud. To keep Fusion's Save, turn off **Use
+> Fusion's Save shortcut** in the settings, and use the **ZenExport Save** button instead.
 
-## 📁 3. Find your files
+Fusion may still show "Unsaved: Changes may be lost" after a save. It means that the design is
+not in Fusion's cloud. Your files are in the project folder.
+
+## Find your files
 
 ```text
-          ⌨️ CTRL + S
-                │
-       🏷️ Optional revision note
-                │
-        📁 MyProjectFolder/
-                │
-                ├── CAD/
-                │   └── v05_M6-holes/
-                │       └── F3D + STEP + preview
-                │
-                ├── Models/
-                │   └── Latest STL files
-                │
-                ├── _Info/
-                │   └── Project record
-                │
-                ├── MyProject_latest.f3d
-                │   └── Link to the newest F3D
-                │
-                └── MyProject_latest.png
-                    └── Copy of the newest preview
+MyProject/
+├── CAD/
+│   └── v05_M6-holes/       one folder for each version: F3D, STEP and preview
+├── Models/                 the latest STL files
+├── _Info/                  ZenExport's own record of the project
+├── MyProject_latest.f3d    opens the newest design
+└── MyProject_latest.png    the newest preview picture
 ```
-
-A project with three saved versions:
 
 <img src="docs/images/project-folder.png" alt="A project folder with CAD, Models and _Info opened in Finder" width="800">
 
-- 💾 **CAD:** your Fusion archive and STEP files, including component CAD exports.
-- 🖨️ **Models:** individual STL files for visible solid bodies, ready for your slicer. Parts
-  inside a component are named `<component>_<body>.stl`.
-- 📸 **_Info:** the project's ID and which STLs in `Models` ZenExport wrote.
-- 🔗 **`<project>_latest.f3d`:** a link that opens the newest Fusion file.
-- 🖼️ **`<project>_latest.png`:** a copy of the newest preview picture.
+- **To continue a design,** open its F3D file and save. ZenExport makes the next version.
+- **To print a part,** open its STL file from `Models` in your slicer at 100% scale. The files
+  are in millimetres.
+- **Your own files in `Models` are safe.** ZenExport replaces only the STL files that it made.
 
-**Matching revision names help you keep the CAD and printable parts together.** 🧩
-Greek descriptions work too. Spaces in a description become hyphens in the folder name.
-Earlier CAD revisions are retained. Each full set of STLs replaces the last one in `Models` and
-leaves your own files there. Turn on **Keep STLs of every version** to also keep a set
-in each revision's folder.
-Descriptions name new revisions; renaming an existing revision is not implemented yet.
+For more about these files, see [project folders](CONFIGURATION.md#project-folders).
 
-STLs are exported in **millimeters**. Import newly exported files in Bambu Studio
-at **100% scale**. If you have tiny STLs from before the 6.1.2 fix, export them again
-from the source design; updating ZenExport does not rewrite old files.
+## Commands
 
-## 🧰 Everyday controls
-
-**ZenExport: Insert Part** is in the **Insert** group of the **Solid** tab, or of the
-**Assembly** tab in an Assembly design. The other commands are under **Utilities → Add-Ins**:
+**ZenExport: Insert Part** is in the **Insert** group of the ribbon. The other commands are
+under **Utilities → Add-Ins**.
 
 <img src="docs/images/menu.png" alt="ZenExport commands in Fusion's Add-Ins menu" width="800">
 
-- **CTRL + S / ZenExport Save:** export to the remembered project. If its folder is
-  missing, you can pick where it moved to or a new place.
-- **ZenExport: Save as New Project:** start an independent project in another folder.
-- **ZenExport: Insert Part:** add STEP or F3D files from your disk to the open design,
-  without uploading them. See [inserting parts](CONFIGURATION.md#inserting-parts).
-- **ZenExport: Settings:** choose what is saved, asked and shown. See
-  [settings](CONFIGURATION.md).
-
-## 🧪 What has been checked?
-
-| | This version |
+| Command | What it does |
 | --- | --- |
-| **macOS** (Apple silicon, Fusion 2707.1.38) | 17 of the 18 checks pass in Fusion, 25 December 2026. The last, for projects from the previous version, passed earlier that day |
+| **ZenExport Save** | Saves the next version of the project |
+| **ZenExport: Save as New Project** | Starts a separate project in another folder |
+| **ZenExport: Insert Part** | [Adds STEP or F3D files](CONFIGURATION.md#insert-parts) from your disk, without uploading them |
+| **ZenExport: Settings** | [Changes](CONFIGURATION.md#settings) what is saved, asked and shown |
+
+## Limits
+
+- Fusion can still ask you to save when you close a design.
+- Mesh bodies and drawings are not exported as separate files.
+- Designs with linked parts or configurations have not been fully tested. Check that you can
+  open the saved files before you rely on them.
+- An STL file uses its component's own position, not its position in the whole design. Copies of
+  the same component share one set of files.
+
+## What has been tested
+
+| Where | Result |
+| --- | --- |
+| **macOS**, Apple silicon, Fusion 2707.1.38 | 17 of 18 checks passed on 25 December 2026. The last check, for projects from an older version, passed earlier that day |
 | **Windows** | Not tested in Fusion |
 | **Intel Mac** | Not tested in Fusion |
-| **Installers** | Not tested with this version |
 
-The checks save test designs with Fusion's own exporter. They cover the exported files,
-STL sizes, version numbers, your own files in `Models`, stopping a save, reopening an F3D,
-moved projects, projects from the previous version and inserted parts. To run them on your computer, add
-the `tools/FusionCheck` folder under **Scripts and Add-Ins** and run **FusionCheck**. It
-writes a report to `ZenExportCheck` on your Desktop.
+You can run the same checks on your computer. In **Scripts and Add-Ins**, add the
+`tools/FusionCheck` folder and run **FusionCheck**. It saves a report in the `ZenExportCheck`
+folder on your Desktop.
 
-**This is still a preview.** Start with a test design and keep separate backups.
+## Help and more information
 
-A few useful limits:
+- [Settings, project folders and solving problems](CONFIGURATION.md)
+- [Changes in each version](RELEASE_NOTES.md)
+- [How the add-in is designed](DESIGN.md)
+- [How to test changes to the code](DEVELOPMENT.md)
+- [How to build an installer](HOW_TO_BUILD_MSI.md)
 
-- Fusion can still ask for a native save when closing a modified or Untitled design.
-- STLs use native component coordinates; repeated instances share part exports.
-- Mesh bodies and drawings are outside the per-part export workflow. Linked assemblies,
-  external references and configurations need further recovery validation.
-- A stopped or crashed save leaves no revision behind. If Fusion can't export one file,
-  the revision is kept and the message names that file.
+Please do not report problems with this version to EsKay-Labs. Its code is different from
+theirs.
 
-## 🤝 Need a hand?
+## License
 
-Please don't report problems with this version to EsKay-Labs, because the code is different.
-Remove personal paths and project details before sharing logs.
-
-- [Settings, older projects and troubleshooting](CONFIGURATION.md)
-- [Build, install and uninstall details](HOW_TO_BUILD_MSI.md)
-- [Development checks and live acceptance](DEVELOPMENT.md)
-- [Release notes](RELEASE_NOTES.md)
-
-**Free. Open source. Happy making! 🛠️🖨️**
+ZenExport is free and open source under the [MIT license](LICENSE).
