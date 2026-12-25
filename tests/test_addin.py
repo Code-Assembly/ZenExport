@@ -1,549 +1,336 @@
-"""Lifecycle and command routing against a small deterministic Autodesk adapter."""
+"""What the user does in Fusion, against a stand-in for its API."""
 
-import importlib
 import json
 import os
 from pathlib import Path
-import sys
 import tempfile
-import threading
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-import zipfile
 
-from fakes import Body, Component, Occurrence, design
-from zenexport.model import bind_context
-from zenexport.storage import ContextStore, atomic_json
+from fakes import Body, Component, Fusion, Occurrence
 
-
-class Event:
-    def __init__(self):
-        self.handlers = []
-
-    def add(self, handler):
-        self.handlers.append(handler)
-        return True
-
-    def remove(self, handler):
-        self.handlers.remove(handler)
-        return True
-
-    def fire(self, args):
-        for handler in list(self.handlers):
-            handler.notify(args)
+SAVE, SAVE_AS_NEW, SETTINGS = "ZenExport_Cmd_v5", "ZenExport_ChooseDestination", "ZenExport_Settings"
 
 
-class Definition:
-    def __init__(self):
-        self.commandCreated = Event()
-        self.isValid = True
-
-    def deleteMe(self):
-        self.isValid = False
-
-
-class Definitions:
-    def __init__(self):
-        self.items = {}
-
-    def itemById(self, key):
-        value = self.items.get(key)
-        return value if value and value.isValid else None
-
-    def addButtonDefinition(self, key, name, description, resource):
-        definition = Definition()
-        self.items[key] = definition
-        return definition
-
-
-class Inputs:
-    def __init__(self):
-        self.items = {}
-
-    def addBoolValueInput(self, key, name, is_check_box, resource, value):
-        self.items[key] = SimpleNamespace(name=name, value=value)
-        return self.items[key]
-
-    def itemById(self, key):
-        return self.items.get(key)
-
-
-class Manager:
-    def __init__(self):
-        self.formats = []
-        self.fail = False
-
-    def createFusionArchiveExportOptions(self, filename, geometry=None):
-        return SimpleNamespace(filename=filename, format="f3d")
-
-    def createSTEPExportOptions(self, filename, geometry=None):
-        return SimpleNamespace(filename=filename, format="step")
-
-    def createSTLExportOptions(self, geometry, filename):
-        return SimpleNamespace(filename=filename, format="stl")
-
-    def execute(self, options):
-        self.formats.append(options.format)
-        if self.fail:
-            return False
-        Path(options.filename).write_bytes(b"mock-fusion-export")
-        return True
-
-
-class AddinTests(unittest.TestCase):
+class AddinCase(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {"ZENEXPORT_DATA_DIR": str(Path(self.temporary.name) / "state")})
-        self.env.start()
-        self.messages = []
-        self.model = design(Component("Root", [Body("Body")]))
-        self.manager = Manager()
-        self.model.exportManager = self.manager
-        ui = SimpleNamespace(commandDefinitions=Definitions(), commandStarting=Event(),
-                             allToolbarPanels=SimpleNamespace(itemById=lambda key: None),
-                             inputBox=Mock(return_value=("", False)),
-                             messageBox=lambda *args: self.messages.append(args))
-        progress = SimpleNamespace(wasCancelled=False, show=lambda *args: None, hide=lambda: None)
-        ui.createProgressDialog = lambda: progress
-        self.app = SimpleNamespace(userInterface=ui, getLastError=lambda: (0, ""), activeProduct=self.model,
-                                   activeDocument=self.model.parentDocument)
-        # Reproduce the actual live failure: posting rejects every request, even
-        # though registration/subscription can succeed. Exports must not use it.
-        self.app.registerCustomEvent = Mock(return_value=Event())
-        self.app.unregisterCustomEvent = Mock(return_value=True)
-        self.app.fireCustomEvent = Mock(return_value=False)
-        adsk = ModuleType("adsk")
-        core = ModuleType("adsk.core")
-        fusion = ModuleType("adsk.fusion")
-        core.Application = SimpleNamespace(get=lambda: self.app)
-        for name in ("CustomEventHandler", "ApplicationCommandEventHandler",
-                     "CommandCreatedEventHandler", "CommandEventHandler"):
-            setattr(core, name, object)
-        fusion.Design = SimpleNamespace(cast=lambda value: value if value is self.model else None)
-        fusion.MeshRefinementSettings = SimpleNamespace(MeshRefinementHigh=3, MeshRefinementMedium=2,
-                                                        MeshRefinementLow=1)
-        fusion.DistanceUnits = SimpleNamespace(MillimeterDistanceUnits=0, CentimeterDistanceUnits=1,
-                                               MeterDistanceUnits=2, InchDistanceUnits=3)
-        adsk.core, adsk.fusion = core, fusion
-        self.modules = patch.dict(sys.modules, {"adsk": adsk, "adsk.core": core, "adsk.fusion": fusion})
-        self.modules.start()
-        sys.modules.pop("zenexport.addin", None)
-        self.module = importlib.import_module("zenexport.addin")
-        self.addin = self.module.ZenExportAddin(Path(self.temporary.name))
-        # Host keyboard input must not change a simulated Save into Choose Destination.
-        self.addin.shift_held = Mock(return_value=False)
-        self.addin.store.settings.update(open_folder=False, thumbnail=False)
-        bind_context(self.model, self.addin.store, self.temporary.name, "Test")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        environment = patch.dict(os.environ, {"ZENEXPORT_DATA_DIR": str(self.base / "state")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.fusion = Fusion()
+        self.module = self.fusion.install()
+        self.module.open_folder = Mock()
+        self.start()
+        self.addCleanup(lambda: self.addin.stop())
+        self.project = self.base / "Clamp"
+
+    def start(self):
+        self.addin = self.module.ZenExportAddin(None)
         self.addin.start()
 
-    def tearDown(self):
-        self.addin.stop()
-        self.modules.stop()
-        sys.modules.pop("zenexport.addin", None)
-        self.env.stop()
-        self.temporary.cleanup()
+    def first_save(self):
+        self.fusion.folders, self.fusion.texts = [self.base], [..., ""]
+        self.assertTrue(self.fusion.press_save())
 
-    def test_native_save_is_cancelled_before_exports_run_on_the_main_thread(self):
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        main_thread = threading.get_ident()
-        original_execute = self.manager.execute
+    def versions(self, folder="Clamp"):
+        cad = self.base / folder / "CAD"
+        return sorted(path.name for path in cad.iterdir()) if cad.exists() else []
 
-        def execute(options):
-            self.assertTrue(args.isCanceled)
-            self.assertEqual(threading.get_ident(), main_thread)
-            return original_execute(options)
+    def files(self, version="v01"):
+        folder = self.project / "CAD" / version
+        return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
-        self.manager.execute = execute
-        self.addin.ui.commandStarting.fire(args)
-        self.assertTrue(args.isCanceled)
-        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
-        recorded = next(iter(self.addin.store.data["contexts"].values()))
-        self.assertIn("v01", recorded["last_success_manifest"])
 
-    def test_failure_never_advances_success_marker(self):
-        self.manager.fail = True
-        self.addin.request_export()
-        recorded = next(iter(self.addin.store.data["contexts"].values()))
-        self.assertNotIn("last_success_manifest", recorded)
-        self.assertIn("Incomplete", self.messages[-1][0])
+class SaveTests(AddinCase):
+    def test_the_first_save_asks_where_and_later_saves_do_not(self):
+        self.first_save()
+        self.assertEqual(self.files(), {"Clamp_v01.f3d", "Clamp_v01.step", "preview.png", "save.json"})
+        self.assertTrue((self.project / "Models/Body.stl").is_file())
+        self.fusion.texts = ["wider base"]
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v01", "v02_wider-base"])
+        self.assertIn("Clamp", self.fusion.questions[-1])
+        self.module.open_folder.assert_called_with(self.project)
 
-    def test_stl_dimensions_are_millimeters_regardless_of_design_units(self):
-        # Model a 2 x 3 x 4 cm part through a translator that honors unitType.
-        # Leaving the design default in place reproduces the slicer scale bug.
-        factors_from_cm = {0: 10, 1: 1, 2: 0.01, 3: 1 / 2.54}
-        original_execute = self.manager.execute
-        exported = []
+    def test_cancelling_any_question_saves_nothing(self):
+        for folders, texts in (([None], []), ([self.base], [None]), ([self.base], [..., None])):
+            self.fusion.folders, self.fusion.texts = folders, texts
+            self.assertTrue(self.fusion.press_save())
+            self.assertFalse(self.project.exists())
+            self.assertEqual(self.fusion.root.attributes.values, {})
 
-        def execute(options):
-            if options.format != "stl":
-                return original_execute(options)
-            factor = factors_from_cm[options.unitType]
-            vertices = [(0, 0, 0), (2 * factor, 0, 0), (0, 3 * factor, 4 * factor)]
-            Path(options.filename).write_text(
-                "solid part\n" + "".join(f"vertex {x} {y} {z}\n" for x, y, z in vertices)
-                + "endsolid part\n", encoding="ascii")
-            exported.append(vertices)
-            return True
+    def test_a_stopped_first_save_forgets_the_project(self):
+        self.fusion.stop_at = 1
+        self.first_save()
+        self.assertFalse(self.project.exists())
+        self.assertEqual(self.fusion.root.attributes.values, {})
+        self.assertIn("Nothing was saved", self.fusion.messages[-1])
+        self.fusion.stop_at = None
+        self.first_save()
+        self.assertEqual(self.versions(), ["v01"])
 
-        self.manager.execute = execute
-        for units in (0, 1, 2, 3):
-            with self.subTest(design_units=units):
-                self.manager.createSTLExportOptions = lambda geometry, filename: SimpleNamespace(
-                    filename=filename, format="stl", unitType=units)
-                self.addin.request_export()
-                self.assertEqual(exported[-1], [(0, 0, 0), (20, 0, 0), (0, 30, 40)])
+    def test_a_failed_save_as_new_project_stays_in_the_old_project(self):
+        self.first_save()
+        before = dict(self.fusion.root.attributes.values)
+        self.fusion.exporter.fail = lambda kind, path: True
+        self.fusion.app.activeViewport.saveAsImageFile = lambda *args: False
+        self.fusion.folders, self.fusion.texts = [self.base], ["Copy", ""]
+        self.fusion.click(SAVE_AS_NEW)
+        self.assertIn("translator failed", self.fusion.messages[-1])
+        self.assertEqual(self.fusion.root.attributes.values, before)
+        self.assertFalse((self.base / "Copy").exists())
 
-    def test_rejected_stl_unit_setting_is_a_failure_not_a_wrong_scale_success(self):
-        class RejectedUnits:
-            def __init__(self, filename):
-                self.filename = filename
-                self.format = "stl"
+    def test_save_as_new_project_starts_an_independent_project(self):
+        self.first_save()
+        original = self.fusion.root.attributes.itemByName("ZenExport", "ContextId").value
+        self.fusion.folders, self.fusion.texts = [self.base], ["Copy", ""]
+        self.fusion.click(SAVE_AS_NEW)
+        self.fusion.press_save()
+        self.assertEqual((self.versions(), self.versions("Copy")), (["v01"], ["v01", "v02"]))
+        self.assertNotEqual(self.fusion.root.attributes.itemByName("ZenExport", "ContextId").value, original)
 
-            @property
-            def unitType(self):
-                return 1
+    def test_the_toolbar_button_saves(self):
+        self.fusion.folders, self.fusion.texts = [self.base], [..., ""]
+        command = self.fusion.click(SAVE)
+        self.assertFalse(command.isExecutedWhenPreEmpted)
+        self.assertEqual(self.versions(), ["v01"])
 
-            @unitType.setter
-            def unitType(self, value):
-                raise RuntimeError("STL millimeter units rejected")
-
-        self.manager.createSTLExportOptions = lambda geometry, filename: RejectedUnits(filename)
-        self.addin.request_export()
-        self.assertEqual(self.manager.formats, ["f3d", "step"])
-        self.assertIn("Incomplete", self.messages[-1][0])
-        recorded = next(iter(self.addin.store.data["contexts"].values()))
-        self.assertNotIn("last_success_manifest", recorded)
-
-    def test_non_design_document_keeps_native_save(self):
-        self.app.activeProduct = None
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        self.addin.ui.commandStarting.fire(args)
+    def test_other_documents_and_commands_are_left_to_fusion(self):
+        self.fusion.app.activeProduct = None
+        self.assertFalse(self.fusion.press_save())
+        args = SimpleNamespace(commandId="Extrude", isCanceled=False)
+        self.fusion.ui.commandStarting.fire(args)
         self.assertFalse(args.isCanceled)
-        self.assertEqual(self.manager.formats, [])
 
-    def test_export_succeeds_without_using_the_rejected_custom_event_api(self):
-        self.assertTrue(self.addin.request_export())
-        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
+    def test_a_save_during_a_save_is_ignored(self):
+        self.first_save()
+        inner = []
+        self.fusion.exporter.on_export = lambda path: inner.append(self.fusion.press_save())
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v01", "v02"])
+        self.assertEqual(set(inner), {True})
+
+    def test_another_document_keeps_fusions_save_during_a_save(self):
+        self.addin.saving = SimpleNamespace(name="Other")
+        self.assertFalse(self.fusion.press_save())
+        self.assertEqual(self.versions(), [])
+
+    def test_switching_documents_during_a_save_is_not_mixed_up(self):
+        def switch(path):
+            self.fusion.app.activeDocument = SimpleNamespace(name="Other")
+        self.fusion.exporter.on_export = switch
+        self.first_save()
+        self.assertEqual(self.files() - {"save.json", "preview.png"}, {"Clamp_v01.f3d"})
+        self.assertIn("Another document became active", self.fusion.messages[-1])
+
+    def test_a_never_saved_tab_takes_the_project_name(self):
+        self.fusion.folders, self.fusion.texts = [self.base], ["Bracket", ""]
+        self.fusion.press_save()
+        self.assertEqual(self.fusion.document.name, "Bracket")
+
+    def test_a_cloud_design_keeps_its_name_and_is_known_by_its_file(self):
+        self.fusion.open("Clamp v7", cloud_file="cloud-1")
+        self.first_save()
+        self.assertEqual(self.fusion.document.name, "Clamp v7")
+        self.fusion.open("Clamp v8", cloud_file="cloud-1")
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v01", "v02"])
+
+    def test_a_problem_after_the_save_does_not_look_like_a_failed_save(self):
+        self.addin.memory.remember = Mock(side_effect=OSError("disk full"))
+        self.first_save()
+        self.assertEqual(self.versions(), ["v01"])
+        self.assertIn("v01", self.fusion.messages[-1])
+        self.assertIn("disk full", self.fusion.messages[-1])
+
+
+class FileTests(AddinCase):
+    def test_components_and_clashing_bodies(self):
+        lid, base = Component("Lid", Body("Body1")), Component("Base", Body("Body1"), Body("Ghost", visible=False))
+        self.fusion.root.bRepBodies = [Body("Body1"), Body("Pin")]
+        self.fusion.root.occurrences = [Occurrence(lid), Occurrence(lid), Occurrence(base),
+                                        Occurrence(Component("Hidden", Body("X")), visible=False)]
+        self.first_save()
+        self.assertEqual({path.name for path in (self.project / "Models").iterdir()},
+                         {"Clamp Body1.stl", "Pin.stl", "Lid Body1.stl", "Base Body1.stl"})
+        self.assertEqual({name for name in self.files() if name.startswith("Components/")},
+                         {f"Components/{name}/{name}.{kind}" for name in ("Lid", "Base") for kind in ("f3d", "step")})
+
+    def test_two_bodies_with_one_name_in_the_same_component(self):
+        self.fusion.root.bRepBodies = [Body("Pin"), Body("Pin")]
+        self.first_save()
+        self.assertEqual({path.name for path in (self.project / "Models").iterdir()}, {"Pin.stl", "Pin__2.stl"})
+
+    def test_different_components_with_one_id_stay_apart(self):
+        first, second = Component("Lid", Body("A")), Component("Lid", Body("B"))
+        second.id = first.id
+        self.fusion.root.occurrences = [Occurrence(first, children=[Occurrence(second)])]
+        self.first_save()
+        self.assertTrue({"Components/Lid/Lid.f3d", "Components/Lid__2/Lid__2.f3d"} <= self.files())
+
+    def test_stls_are_in_millimetres(self):
+        self.first_save()
+        stl = next(options for options in self.fusion.exporter.options if options.kind == "stl")
+        self.assertEqual((stl.unitType, stl.meshRefinement, stl.sendToPrintUtility), ("mm", "high", False))
+
+    def test_a_complete_component_f3d_counts_although_fusion_reports_failure(self):
+        self.fusion.root.occurrences = [Occurrence(Component("Lid", Body("A")))]
+        self.fusion.exporter.fail = lambda kind, path: "complete" if path.endswith("Lid.f3d") else False
+        self.first_save()
+        self.assertIn("Components/Lid/Lid.f3d", self.files())
+        self.assertTrue(self.fusion.messages[-1].startswith("Saved"))
+
+    def test_a_failed_file_is_named_with_fusions_reason(self):
+        self.fusion.exporter.fail = lambda kind, path: kind == "stl"
+        self.addin.memory.settings["show_result"] = False
+        self.first_save()
+        self.assertTrue(self.fusion.messages[-1].startswith("Incomplete"))
+        self.assertIn("STL/Body.stl", self.fusion.messages[-1])
+        self.assertIn("translator failed", self.fusion.messages[-1])
+        self.assertIn("Models still holds", self.fusion.messages[-1])
+
+    def test_your_own_model_file_is_named_in_the_message(self):
+        self.first_save()
+        (self.project / "Models/Body.stl").write_text("mine")
+        self.fusion.press_save()
+        self.assertIn("Body__kept.stl", self.fusion.messages[-1])
+
+
+class ProjectTests(AddinCase):
+    def test_a_reopened_f3d_continues_its_project(self):
+        self.first_save()
+        self.fusion.open("Clamp_v01", attributes=self.fusion.root.attributes.values)
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v01", "v02"])
+
+    def test_an_f3d_from_another_computer_continues_where_its_folder_exists(self):
+        self.first_save()
+        (self.base / "state/zenexport.json").unlink()
         self.addin.stop()
-        self.app.registerCustomEvent.assert_not_called()
-        self.app.fireCustomEvent.assert_not_called()
-        self.app.unregisterCustomEvent.assert_not_called()
+        self.start()
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v01", "v02"])
 
-    def test_invalid_document_keeps_native_save_and_creates_no_export(self):
-        self.app.activeDocument.isValid = False
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        self.addin.ui.commandStarting.fire(args)
-        self.assertFalse(args.isCanceled)
-        self.assertEqual(self.manager.formats, [])
+    def test_a_design_from_a_fork_version_before_6_1_continues(self):
+        (self.project / "Revisions/v05").mkdir(parents=True)
+        self.fusion.design.attributes.values = {("ZenExport", "root"): str(self.project),
+                                                ("ZenExport", "name"): "Clamp"}
+        self.fusion.press_save()
+        self.assertEqual(self.versions(), ["v06"])
 
-    def test_sequential_saves_create_distinct_versions(self):
-        self.addin.request_export()
-        self.addin.request_export()
-        revisions = Path(self.temporary.name) / "CAD"
-        self.assertTrue((revisions / "v01/Test_v01.f3d").is_file())
-        self.assertTrue((revisions / "v02/Test_v02.f3d").is_file())
+    def test_cancel_on_a_missing_folder_saves_nothing(self):
+        self.first_save()
+        self.project.rename(self.base / "Moved")
+        self.fusion.confirms = [False]
+        self.fusion.press_save()
+        self.assertFalse(self.project.exists())
+        self.assertEqual(self.versions("Moved"), ["v01"])
 
-    def test_reentrant_save_of_the_same_document_does_not_start_another_export(self):
-        original_execute = self.manager.execute
+    def test_a_renamed_project_is_found_from_the_folder_above(self):
+        self.first_save()
+        self.project.rename(self.base / "Moved")
+        self.fusion.confirms, self.fusion.folders = [True], [self.base]
+        self.fusion.press_save()
+        self.fusion.press_save()
+        self.assertEqual(self.versions("Moved"), ["v01", "v02", "v03"])
 
-        def execute(options):
-            nested = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-            self.addin.ui.commandStarting.fire(nested)
-            self.assertTrue(nested.isCanceled)
-            return original_execute(options)
+    def test_a_lost_project_continues_elsewhere_with_the_next_number(self):
+        self.first_save()
+        self.fusion.press_save()
+        self.project.rename(self.base / "state/gone")
+        (self.base / "Drive").mkdir()
+        self.fusion.confirms, self.fusion.folders = [True], [self.base / "Drive"]
+        self.fusion.press_save()
+        self.assertEqual(self.versions("Drive/Clamp"), ["v03"])
 
-        self.manager.execute = execute
-        self.addin.request_export()
-        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
-        self.assertFalse((Path(self.temporary.name) / "CAD/v02").exists())
+    def test_another_designs_folder_is_used_only_when_confirmed(self):
+        self.first_save()
+        self.project.rename(self.base / "state/gone")
+        (self.base / "Other/CAD/v07").mkdir(parents=True)
+        for answer, expected in ((False, ["v07"]), (True, ["v07", "v08"])):
+            self.fusion.confirms, self.fusion.folders = [True, answer], [self.base / "Other"]
+            self.fusion.press_save()
+            self.assertEqual(self.versions("Other"), expected)
 
-    def test_another_documents_native_save_is_available_during_export(self):
-        self.addin.busy = True
-        self.addin.exporting_document = self.app.activeDocument
-        self.app.activeDocument = SimpleNamespace(isValid=True)
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        self.addin.ui.commandStarting.fire(args)
-        self.assertFalse(args.isCanceled)
-        self.assertEqual(self.manager.formats, [])
 
-    def test_export_exception_releases_busy_state_and_displays_the_cause(self):
-        self.addin.export = Mock(side_effect=RuntimeError("Destination unavailable"))
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        self.addin.ui.commandStarting.fire(args)
-        self.assertTrue(args.isCanceled)
-        self.assertFalse(self.addin.busy)
-        self.assertIsNone(self.addin.exporting_document)
-        self.assertIn("Destination unavailable", self.messages[-1][0])
-
-    def test_toolbar_execute_exports_directly(self):
-        command = SimpleNamespace(execute=Event(), destroy=Event())
-        self.addin.on_command_created(SimpleNamespace(command=command), False)
-        command.execute.fire(None)
-        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
-
-    def test_legacy_project_resumes_existing_history_without_project_setup(self):
-        project = Path(self.temporary.name) / "patterns"
-        (project / "CAD/v04").mkdir(parents=True)
-        original = project / "CAD/v04/old.f3d"
-        original.write_bytes(b"existing-backup")
-        legacy = Path(self.temporary.name) / "session_config.json"
-        atomic_json(legacy, {"contexts": {"patterns": {"root": str(project), "name": "patterns"}}})
-        self.addin.store.import_legacy(legacy)
-        self.model.rootComponent.attributes.values.clear()
-        self.model.parentDocument.name = "patterns_v01"
-        self.addin.choose_destination = Mock(side_effect=AssertionError("Should not ask for a new project"))
-        self.addin.request_export()
-        self.addin.choose_destination.assert_not_called()
-        self.assertTrue((project / "CAD/v05/patterns_v05.f3d").is_file())
-        self.assertEqual(original.read_bytes(), b"existing-backup")
-        self.assertFalse((project / "patterns").exists())
-
-    def test_unreadable_legacy_file_does_not_stop_the_addin_from_starting(self):
-        legacy = Path(self.temporary.name) / "session_config.json"
-        for content in ("{broken", '{"contexts": []}'):
-            legacy.write_text(content, encoding="utf-8")
-            self.messages.clear()
-            addin = self.module.ZenExportAddin(Path(self.temporary.name))
-            addin.start()
-            self.assertTrue(addin.running)
-            self.assertIn(str(legacy), self.messages[0][0])
-            self.assertEqual(legacy.read_text(encoding="utf-8"), content)
-            addin.stop()
-
-    def test_known_missing_project_does_not_create_a_replacement(self):
-        self.addin.store.bind("missing-id", str(Path(self.temporary.name) / "disconnected"), "Missing")
-        self.model.rootComponent.attributes.add("ZenExport", "ContextId", "missing-id")
-        self.addin.choose_destination = Mock(side_effect=AssertionError("Should not initialize a replacement"))
-        self.addin.request_export()
-        self.addin.choose_destination.assert_not_called()
-        self.assertEqual(self.manager.formats, [])
-        self.assertIn("unavailable", self.messages[-1][0])
-
-    def test_ambiguous_legacy_projects_offer_existing_folders_without_browsing(self):
-        base = Path(self.temporary.name)
-        first, second = base / "A/Part", base / "B/Part"
-        first.mkdir(parents=True)
-        second.mkdir(parents=True)
-        legacy = base / "session_config.json"
-        atomic_json(legacy, {"contexts": {
-            "Part": {"root": str(first), "name": "Part"},
-            "old-revision": {"root": str(second), "name": "Part"},
-        }})
-        self.addin.store.import_legacy(legacy)
-        self.model.rootComponent.attributes.values.clear()
-        self.model.parentDocument.name = "Part_v01"
-        self.addin.ui.inputBox = Mock(side_effect=[("2", False), ("", False)])
-        self.addin.choose_destination = Mock(side_effect=AssertionError("Should not create a new project"))
-        self.addin.request_export()
-        self.assertTrue((second / "CAD/v01/Part_v01.f3d").is_file())
-        self.assertFalse((first / "CAD").exists())
-        self.addin.choose_destination.assert_not_called()
-
-    def test_save_description_names_the_revision_and_keeps_the_numeric_sequence(self):
-        self.addin.ui.inputBox = Mock(side_effect=[("τρύπες M6", False), ("wider base", False)])
-        self.addin.request_export()
-        self.addin.request_export()
-        revisions = Path(self.temporary.name) / "CAD"
-        self.assertTrue((revisions / "v01_τρύπες-M6/Test_v01.f3d").is_file())
-        self.assertTrue((revisions / "v02_wider-base/Test_v02.f3d").is_file())
-        recorded = next(iter(self.addin.store.data["contexts"].values()))
-        self.assertTrue(Path(recorded["last_success_manifest"]).is_file())
-        self.assertEqual(Path(recorded["last_success_manifest"]).parent.parent.name, "_Info")
-
-    def test_cancelling_revision_description_creates_no_revision_or_metadata_changes(self):
-        self.addin.ui.inputBox = Mock(return_value=("cancelled", True))
-        writes_before = self.model.rootComponent.attributes.writes
-        state_before = self.addin.store.path.read_bytes()
-        self.addin.request_export()
-        self.assertEqual(self.manager.formats, [])
-        self.assertFalse((Path(self.temporary.name) / "CAD").exists())
-        self.assertEqual(self.model.rootComponent.attributes.writes, writes_before)
-        self.assertEqual(self.addin.store.path.read_bytes(), state_before)
-
-    def test_revision_description_prompt_can_be_disabled(self):
-        self.addin.store.settings["prompt_revision_name"] = False
-        self.addin.request_export()
-        self.addin.ui.inputBox.assert_not_called()
-        self.assertTrue((Path(self.temporary.name) / "CAD/v01/Test_v01.f3d").is_file())
-
-    def test_component_f3d_is_kept_when_fusion_wrote_a_complete_archive(self):
-        self.model.rootComponent.occurrences = [Occurrence(Component("Base", [Body("Body1")]), "Base:1")]
-        original_execute = self.manager.execute
-        for complete, status in ((True, "success"), (False, "partial")):
-            def execute(options):
-                original_execute(options)
-                if Path(options.filename).parent.name != "Base" or options.format != "f3d":
-                    return True
-                # Fusion's answer for a component sketched on another component's face.
-                with zipfile.ZipFile(options.filename, "w") as archive:
-                    archive.writestr("Design", b"base" * 100)
-                if not complete:
-                    content = Path(options.filename).read_bytes()
-                    Path(options.filename).write_bytes(content[:len(content) // 2])
-                return False
-
-            with self.subTest(complete=complete):
-                self.manager.execute = execute
-                self.addin.request_export()
-                revision = max((Path(self.temporary.name) / "CAD").glob("v*"))
-                report = json.loads((Path(self.temporary.name) / "_Info" / revision.name / "export_manifest.json")
-                                    .read_text(encoding="utf-8"))
-                self.assertEqual(report["status"], status)
-                self.assertEqual((revision / "Components/Base/Base.f3d").is_file(), complete)
-
-    def test_fusions_reason_for_a_failed_export_is_reported(self):
-        self.manager.fail = True
-        self.addin.app.getLastError = lambda: (3, "Component has external references")
-        self.addin.request_export()
-        report = json.loads((Path(self.temporary.name) / "_Info/v01/export_manifest.json").read_text(encoding="utf-8"))
-        self.assertIn("Component has external references", report["files"][0]["error"])
-
-    def test_kept_user_stl_is_named_in_the_completion_message(self):
-        models = Path(self.temporary.name) / "Models"
-        models.mkdir()
-        (models / "Body.stl").write_bytes(b"mine")
-        self.addin.request_export()
-        self.assertIn("Models/Body__kept.stl", self.messages[-1][0])
-        event = json.loads((Path(self.temporary.name) / "_Info/v01/export_events.jsonl")
-                           .read_text(encoding="utf-8").splitlines()[-1])
-        self.assertEqual(event["context_id"],
-                         self.model.rootComponent.attributes.itemByName("ZenExport", "ContextId").value)
-
-    def test_unsaved_tab_takes_the_project_name(self):
-        self.addin.request_export()
-        self.assertEqual(self.model.parentDocument.name, "Test")
-
-    def test_cloud_saved_document_keeps_its_name(self):
-        self.model.parentDocument.isSaved = True
-        self.model.parentDocument.name = "Clamp v3"
-        self.addin.request_export()
-        self.assertEqual(self.model.parentDocument.name, "Clamp v3")
-
-    def test_refused_tab_rename_does_not_stop_the_export(self):
-        class Document(SimpleNamespace):
-            def __setattr__(self, key, value):
-                raise RuntimeError("Fusion refused the name")
-
-        document = Document(**vars(self.model.parentDocument))
-        self.model.parentDocument = self.app.activeDocument = document
-        with self.assertLogs("ZenExport", "ERROR"):
-            self.addin.request_export()
-        self.assertEqual(self.manager.formats, ["f3d", "step", "stl"])
-
-    def test_command_destroy_releases_its_handlers(self):
-        initial = len(self.addin.bindings)
-        command = SimpleNamespace(execute=Event(), destroy=Event())
-        self.addin.on_command_created(SimpleNamespace(command=command), False)
-        self.assertEqual(len(self.addin.bindings), initial + 2)
-        command.destroy.fire(None)
-        self.assertEqual(len(self.addin.bindings), initial)
-        self.assertEqual(command.execute.handlers, [])
-
-    def test_stop_removes_all_handlers_and_restart_does_not_duplicate_them(self):
-        self.assertEqual(len(self.addin.ui.commandStarting.handlers), 1)
+class SettingsTests(AddinCase):
+    def test_every_setting_is_in_the_dialog_and_survives_a_restart(self):
+        def change(inputs):
+            self.assertEqual(set(inputs), set(self.addin.memory.settings))
+            inputs["ask_description"].value = False
+            inputs["stl_quality"].selectedItem = SimpleNamespace(name="Low")
+        self.fusion.click(SETTINGS, change)
         self.addin.stop()
-        self.assertEqual(self.addin.bindings, [])
-        self.assertEqual(self.addin.ui.commandStarting.handlers, [])
-        self.addin.start()
-        self.assertEqual(len(self.addin.ui.commandStarting.handlers), 1)
+        self.start()
+        self.assertFalse(self.addin.memory.settings["ask_description"])
+        self.assertEqual(self.addin.memory.settings["stl_quality"], "low")
 
-    def test_stopped_handler_cannot_export_after_reload(self):
-        stale_handler = self.addin.ui.commandStarting.handlers[0]
-        self.addin.stop()
-        args = SimpleNamespace(commandId="FusionSaveCommand", isCanceled=False)
-        stale_handler.notify(args)
-        self.assertFalse(args.isCanceled)
-        self.assertEqual(self.manager.formats, [])
-        self.assertFalse(self.addin.request_export())
+    def test_the_save_shortcut_can_be_turned_off_without_a_restart(self):
+        self.fusion.click(SETTINGS, lambda inputs: setattr(inputs["save_shortcut"], "value", False))
+        self.assertFalse(self.fusion.press_save())
 
-    def test_entry_point_reload_uses_private_package_and_removes_old_handlers(self):
-        self.addin.stop()
-        entry_path = Path(__file__).resolve().parents[1] / "ZenExport.py"
-        spec = importlib.util.spec_from_file_location("zenexport_entry_test", entry_path)
-        entry = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(entry)
-        try:
-            entry.run(None)
-            first = entry._addin
-            self.assertIsNotNone(first)
-            self.assertEqual(first.__class__.__module__, "_zenexport_runtime.addin")
-            entry.run(None)
-            self.assertIsNot(first, entry._addin)
-            self.assertFalse(first.running)
-            self.assertEqual(len(self.addin.ui.commandStarting.handlers), 1)
-        finally:
-            entry.stop(None)
-            for name in list(sys.modules):
-                if name == "_zenexport_runtime" or name.startswith("_zenexport_runtime."):
-                    del sys.modules[name]
-        self.assertEqual(self.addin.ui.commandStarting.handlers, [])
+    def test_only_the_chosen_files_are_saved(self):
+        self.fusion.root.occurrences = [Occurrence(Component("Lid", Body("A")))]
+        self.addin.memory.change({"export_step": False, "export_stls": False, "export_components": False,
+                                  "preview": False})
+        self.first_save()
+        self.assertEqual(self.files(), {"Clamp_v01.f3d", "save.json"})
+        self.assertFalse((self.project / "Models").exists())
 
-    def open_settings(self):
-        command = SimpleNamespace(commandInputs=Inputs(), execute=Event(), destroy=Event())
-        definition = self.addin.ui.commandDefinitions.itemById("ZenExport_Settings")
-        definition.commandCreated.fire(SimpleNamespace(command=command))
-        return command
+    def test_a_quiet_save(self):
+        self.addin.memory.change({"ask_description": False, "show_result": False, "open_folder": False})
+        self.first_save()
+        self.fusion.questions.clear()
+        self.fusion.press_save()
+        self.assertEqual((self.fusion.questions, self.fusion.messages), ([], []))
+        self.module.open_folder.assert_not_called()
 
-    def press_ok(self, command):
-        command.execute.fire(SimpleNamespace(command=command))
-        command.destroy.fire(None)
-
-    def test_settings_dialog_has_a_check_box_per_setting(self):
-        inputs = self.open_settings().commandInputs.items
-        self.assertEqual([item.name for item in inputs.values()],
-                         ["Open folder after save", "Notes on save", "Keep STLs per revision",
-                          "Record debug log"])
-        self.assertEqual([item.value for item in inputs.values()], [False, True, False, False])
-
-    def test_ok_saves_settings_for_the_next_start(self):
-        command = self.open_settings()
-        command.commandInputs.items["open_folder"].value = True
-        self.press_ok(command)
-        self.assertTrue(self.addin.store.settings["open_folder"])
-        self.assertTrue(ContextStore(self.addin.directory).settings["open_folder"])
-
-    def test_cancel_leaves_settings_unchanged(self):
-        command = self.open_settings()
-        command.commandInputs.items["prompt_revision_name"].value = False
-        command.destroy.fire(None)
-        self.assertTrue(self.addin.store.settings["prompt_revision_name"])
-
-    def test_failed_settings_save_keeps_the_running_settings(self):
-        command = self.open_settings()
-        command.commandInputs.items["prompt_revision_name"].value = False
-        with patch("zenexport.storage.atomic_json", side_effect=OSError("disk full")):
-            self.press_ok(command)
-        self.assertTrue(self.addin.store.settings["prompt_revision_name"])
-        self.assertIn("disk full", self.messages[-1][0])
-
-    def test_settings_command_failure_keeps_save_interception(self):
-        self.addin.stop()
-        original = self.addin.ui.commandDefinitions.addButtonDefinition
-
-        def add(key, *args):
-            if key == "ZenExport_Settings":
-                raise RuntimeError("settings unavailable")
-            return original(key, *args)
-
-        self.addin.ui.commandDefinitions.addButtonDefinition = add
-        self.addin.start()
-        self.assertEqual(len(self.addin.ui.commandStarting.handlers), 1)
-
-    def test_stop_removes_the_settings_command(self):
-        definition = self.addin.ui.commandDefinitions.itemById("ZenExport_Settings")
-        self.addin.stop()
-        self.assertFalse(definition.isValid)
-
-    def test_debug_log_is_off_by_default_and_records_once_ticked(self):
-        log = self.addin.directory / "zenexport.log"
-        self.addin.request_export()
+    def test_the_debug_log_is_off_until_ticked(self):
+        log = self.base / "state/zenexport.log"
+        self.first_save()
         self.assertFalse(log.exists())
-        command = self.open_settings()
-        command.commandInputs.items["debug_log"].value = True
-        self.press_ok(command)
-        self.addin.request_export()
-        self.assertIn("Starting export", log.read_text(encoding="utf-8"))
+        self.fusion.click(SETTINGS, lambda inputs: setattr(inputs["debug_log"], "value", True))
+        self.fusion.press_save()
+        self.assertIn("v02", log.read_text())
+
+
+class LifecycleTests(AddinCase):
+    def test_stop_removes_every_button_and_handler(self):
+        self.assertEqual(set(self.fusion.ui.panel), {SAVE, SAVE_AS_NEW, SETTINGS})
+        self.addin.stop()
+        self.assertEqual((self.fusion.ui.panel, self.fusion.ui.commandDefinitions), ({}, {}))
+        self.assertFalse(self.fusion.press_save())
+
+    def test_buttons_left_by_a_crash_are_replaced(self):
+        self.start()
+        self.assertEqual(len(self.fusion.ui.panel), 3)
+
+    def test_the_entry_point_starts_reloads_and_stops(self):
+        self.addin.stop()
+        import ZenExport
+        ZenExport.run(None)
+        ZenExport.run(None)
+        self.assertEqual(self.fusion.messages, [])
+        self.assertEqual(len(self.fusion.ui.commandStarting.handlers), 1)
+        ZenExport.stop(None)
+        self.assertEqual(self.fusion.ui.commandStarting.handlers, [])
+
+    def test_a_damaged_settings_file_is_named_at_the_start(self):
+        self.addin.stop()
+        (self.base / "state/zenexport.json").write_text("{")
+        import ZenExport
+        ZenExport.run(None)
+        self.assertIn("zenexport.json", self.fusion.messages[-1])
+
+    def test_what_the_version_records(self):
+        self.first_save()
+        record = json.loads((self.project / "_Info/project.json").read_text())
+        self.assertEqual(set(record["stls"]), {"body.stl"})
+        self.assertEqual({path.name for path in (self.project / "_Info").iterdir()}, {"project.json"})
 
 
 if __name__ == "__main__":

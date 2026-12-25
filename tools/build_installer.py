@@ -23,7 +23,7 @@ def payload(bundle, destination):
                 files[relative.removeprefix("Contents/")] = archive.read(name)
             elif relative in ("README.md", "LICENSE"):
                 files[relative] = archive.read(name)
-    from zenexport.config import VERSION
+    from zenexport import __version__ as VERSION
     receipt = {"schema": 1, "product": "ZenExport", "version": VERSION,
                "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())}}
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:

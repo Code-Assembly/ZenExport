@@ -8,11 +8,11 @@ keep working and saving. A small gift from **EsKay-Labs** to fellow makers. 🎁
 
 **6.2.0 Preview · Windows & macOS · MIT license**
 
-> **This is the Code-Assembly fork.** It adds the **ZenExport: Settings** dialog,
-> a flat `Models` folder with only the latest STLs, root-component STLs without an
-> `(Unsaved)` folder, hyphenated revision folders and an optional debug log.
-> The downloads below are upstream EsKay-Labs builds without these changes; to use
-> the fork, install it manually from this repository's source.
+> **This is the Code-Assembly fork.** ZenExport is EsKay-Labs' idea and work. This
+> branch is an experiment with a new implementation of it, described in
+> [DESIGN.md](DESIGN.md). It is not checked in Fusion yet, and Windows is untested.
+> The downloads below are the original EsKay-Labs builds; to use this version, install
+> it manually from this repository's source.
 
 [📦 Downloads](https://github.com/EsKay-Labs/ZenExport/releases/tag/v6.2.0) ·
 [🐛 Report a problem](https://github.com/EsKay-Labs/ZenExport/issues) ·
@@ -95,7 +95,7 @@ Leave the description blank for a number only, or cancel to leave without creati
 
 > **How CTRL + S works:** Save interception is enabled by default. ZenExport creates
 > local exports **instead of Fusion's native/cloud save**; it does not do both.
-> To keep native Save, disable interception and use the **ZenExport Save** toolbar
+> To keep native Save, turn off **Use Fusion's Save shortcut** in the settings and use the **ZenExport Save** toolbar
 > command separately. See [optional settings](CONFIGURATION.md).
 
 ## 📁 3. Find your files
@@ -109,25 +109,24 @@ Leave the description blank for a number only, or cancel to leave without creati
                 │
                 ├── CAD/
                 │   └── v05_M6-holes/
-                │       └── F3D + STEP
+                │       └── F3D + STEP + preview
                 │
                 ├── Models/
                 │   └── Latest STL files
                 │
                 └── _Info/
-                    └── v05_M6-holes/
-                        └── Preview + reports
+                    └── Project record
 ```
 
 - 💾 **CAD:** your Fusion archive and STEP files, including component CAD exports.
 - 🖨️ **Models:** individual STL files for visible solid bodies, ready for your slicer.
-- 📸 **_Info:** an optional preview and reports showing what exported successfully.
+- 📸 **_Info:** the project's ID and which STLs in `Models` ZenExport wrote.
 
 **Matching revision names help you keep the CAD and printable parts together.** 🧩
 Greek descriptions work too. Spaces in a description become hyphens in the folder name.
 Earlier CAD revisions are retained. Each full set of STLs replaces the last one in `Models` and
-leaves your own files there. Turn on **Keep STLs per revision** to keep them in
-`Models/<revision>/` instead.
+leaves your own files there. Turn on **Keep STLs of every version** to also keep a set
+in each revision's folder.
 Descriptions name new revisions; renaming an existing revision is not implemented yet.
 
 STLs are exported in **millimeters**. Import newly exported files in Bambu Studio
@@ -136,14 +135,16 @@ from the source design; updating ZenExport does not rewrite old files.
 
 ## 🧰 Everyday controls
 
-- **CTRL + S / ZenExport Save:** export to the remembered project.
-- **ZenExport: Choose Destination:** start an independent project in another folder.
-- **ZenExport: Settings:** turn the folder opening, revision-description prompt,
-  per-revision STLs and debug log on or off. More in [optional settings](CONFIGURATION.md).
+- **CTRL + S / ZenExport Save:** export to the remembered project. If its folder is
+  missing, you can pick where it moved to or a new place.
+- **ZenExport: Save as New Project:** start an independent project in another folder.
+- **ZenExport: Settings:** choose what is saved, asked and shown. See
+  [settings](CONFIGURATION.md).
 
 ## 🧪 What has been checked?
 
-**79 automated tests pass.** The actual Windows EXE and both Mac apps passed
+This implementation passes its automated tests but has not been checked in Fusion yet.
+The results below are for the original EsKay-Labs release. The actual Windows EXE and both Mac apps passed
 headless installation, upgrade, repair, uninstall and reinstall checks in isolated
 profiles. Settings and CAD/STL test files were preserved.
 [See the native installer test run](https://github.com/EsKay-Labs/ZenExport/actions/runs/40600617188).
@@ -159,8 +160,8 @@ A few useful limits:
 - STLs use native component coordinates; repeated instances share part exports.
 - Mesh bodies and drawings are outside the per-part export workflow. Linked assemblies,
   external references and configurations need further recovery validation.
-- A failed or interrupted export can leave a partial revision. Read its report;
-  a retry creates a new number. A partial export is not a complete backup.
+- A stopped or crashed save leaves no revision behind. If Fusion can't export one file,
+  the revision is kept and the message names that file.
 
 ## 🤝 Need a hand?
 

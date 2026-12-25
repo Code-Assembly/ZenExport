@@ -24,11 +24,8 @@ This checks member existence, not live native behavior. CI runs lint, tests,
 compilation and deterministic bundle creation on Windows. Check Actions for the
 current result. See HOW_TO_BUILD_MSI.md for distribution; no MSI build is verified.
 
-The diagnostic SHA-256 fingerprint never authorizes skipping a requested backup.
-Exports run on Fusion's main thread without custom-event posting. Output reports
-use schema 3 and project-relative file paths. Configuration writes are atomic;
-the per-user store is intended for one active runtime. `ZENEXPORT_DATA_DIR` permits
-isolated development and independent concurrent Fusion runtimes.
+Exports run on Fusion's main thread without custom-event posting. Settings are for one
+running Fusion; `ZENEXPORT_DATA_DIR` gives another its own. DESIGN.md describes the code.
 
 ## Pending live acceptance
 
