@@ -1,3 +1,18 @@
+# ZenExport 7.0.1 preview (Code-Assembly fork)
+
+Released: 2026-12-25.
+
+This version changes only the documentation. The add-in works the same as 7.0.0.
+
+- The README credits EsKay-Labs, links to the original project and shows how this version
+  differs.
+- The README and the guides are in plain language. The settings guide has a new section for
+  solving problems.
+- Removed 15 files from the original project that no longer apply: its announcements, its project
+  plan and its instructions for AI tools.
+
+---
+
 # ZenExport 7.0.0 preview (Code-Assembly fork)
 
 Released: 2026-12-25.

@@ -1,52 +1,55 @@
-# Development and live acceptance
+# How to test changes to the code
 
-The runtime uses Python's standard library and Fusion's bundled `adsk` API.
-Python 3.10+ is required. Local tests ran on 3.11/3.13; Windows CI also passed on 3.10/3.13.
+This guide is for people who change ZenExport's code. For how the code is organised, see the
+[design](DESIGN.md#code).
 
-## Local checks
+You need Python 3.10 or later. The add-in uses only Python's standard library and Fusion's own
+`adsk` library.
 
-```powershell
-py -3.13 -m unittest discover -s tests -v
-py -3.13 -m compileall -q ZenExport.py zenexport tools tests
-py -3.13 -m venv .venv
-./.venv/Scripts/python.exe -m pip install ruff==0.14.1
-./.venv/Scripts/python.exe -m ruff check .
-py -3.13 tools/build_bundle.py
+## Run the automated tests
+
+Run these commands in the repository folder. On Windows, use `py -3.13` instead of `python3`.
+
+```sh
+python3 -m unittest discover -s tests
+python3 -m compileall -q ZenExport.py zenexport tools tests
+python3 -m pip install ruff==0.14.1
+python3 -m ruff check .
+python3 tools/build_bundle.py
 ```
 
-Check member availability in an installed Fusion API without importing its native libraries:
+The tests use a simulated Fusion, so they do not need Fusion. GitHub runs the same checks on
+Windows with Python 3.10 and 3.13.
 
-```powershell
-py -3.13 tools/verify_fusion_api.py "<Fusion installation>/API/Python/packages/adsk"
+## Test in Fusion
+
+The automated tests cannot show how the real Fusion behaves. If you change anything that
+touches Fusion, also run **FusionCheck**:
+
+1. In Fusion, open **Utilities → Add-Ins → Scripts and Add-Ins**.
+2. Stop **ZenExport** and run it again, so that Fusion loads your change.
+3. Add the `tools/FusionCheck` folder and run **FusionCheck**.
+4. Read the report in the `ZenExportCheck` folder on your Desktop.
+
+FusionCheck makes its own test designs. One check continues a project from an older version. It
+is skipped unless there is a `ZenTest` project on your Desktop.
+
+Check these by hand, because FusionCheck does not cover them:
+
+- Cmd+S or Ctrl+S saves with ZenExport, and does not open Fusion's own save window.
+- An STL file has the right size in your slicer.
+- **Insert Part** shows a clear message in a Part design.
+- Designs with linked parts open correctly from their saved F3D and STEP files.
+
+## Check the Fusion functions we use
+
+This command checks that your Fusion version has every function that ZenExport calls. It does
+not run them.
+
+```sh
+python3 tools/verify_fusion_api.py "<Fusion folder>/API/Python/packages/adsk"
 ```
 
-This checks member existence, not live native behavior. CI runs lint, tests,
-compilation and deterministic bundle creation on Windows. Check Actions for the
-current result. See HOW_TO_BUILD_MSI.md for distribution; no MSI build is verified.
+## Use separate settings
 
-Exports run on Fusion's main thread without custom-event posting. Settings are for one
-running Fusion; `ZENEXPORT_DATA_DIR` gives another its own. DESIGN.md describes the code.
-
-## Pending live acceptance
-
-Use a disposable project and retain a separate known-good backup.
-
-- Load, stop and reload twice; confirm one pair of toolbar commands and no duplicate
-  interception. Check native Save with interception enabled and disabled.
-- Verify the final description prompt, paired revision folders, and opening of the
-  project root in Fusion with ZenExport 6.2.0.
-- Export two separate Untitled documents to different folders; edit and switch tabs.
-- Reopen the first exported F3D and confirm its destination is remembered.
-- Change a parameter without adding timeline items; confirm a new numbered revision.
-- Test repeated, same-name, renamed, linked and nested hidden components; inspect
-  STL body counts, coordinates, units and visibility.
-- Force an export or filesystem failure; inspect partial status and a successful retry.
-- Test cancellation, missing destinations and linked assemblies. Reopen F3D/STEP
-  and compare geometry, parametric history, units and references against the source.
-- Measure full/cad/backup on representative small and large designs. Use per-format
-  timings before making performance claims.
-- Verify macOS and any future MSI install/upgrade/uninstall separately.
-
-Earlier 6.0.3/6.1.0 exports succeeded in the local Fusion session; they do not
-establish semantic recovery or final 6.2.0 acceptance. Earlier filesystem migration
-preserved payload hashes, which likewise does not prove exported-model validity.
+Set `ZENEXPORT_DATA_DIR` to a folder to keep test settings apart from your own.
