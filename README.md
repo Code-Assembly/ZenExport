@@ -134,7 +134,7 @@ Leave the description blank for a number only, or cancel to leave without creati
                     └── Copy of the newest preview
 ```
 
-A project with two saved versions:
+A project with three saved versions:
 
 <img src="docs/images/project-folder.png" alt="A project folder with CAD, Models and _Info opened in Finder" width="800">
 
@@ -143,8 +143,7 @@ A project with two saved versions:
   inside a component are named `<component>_<body>.stl`.
 - 📸 **_Info:** the project's ID and which STLs in `Models` ZenExport wrote.
 - 🔗 **`<project>_latest.f3d`:** a link that opens the newest Fusion file.
-- 🖼️ **`<project>_latest.png`:** a copy of the newest preview picture. The screenshot above is
-  from before these two were added, and shows `Wheel Axel_Body1.stl` under its earlier name.
+- 🖼️ **`<project>_latest.png`:** a copy of the newest preview picture.
 
 **Matching revision names help you keep the CAD and printable parts together.** 🧩
 Greek descriptions work too. Spaces in a description become hyphens in the folder name.

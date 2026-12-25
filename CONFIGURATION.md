@@ -53,6 +53,7 @@ MyProject/
 - Each save points `<project>_latest.f3d` at its new F3D. If that F3D fails, the link stays
   on the last good one.
 - It keeps working when you move or rename the project folder.
+- If you delete the newest version, the link stops working until the next save.
 - Opening it opens a copy, like any F3D. Saving makes the next version.
 - Windows allows links only with Developer Mode on, and some disks and cloud folders don't
   support them. Saves work without it; the log says why there is no link.
