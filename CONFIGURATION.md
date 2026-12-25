@@ -75,8 +75,8 @@ MyProject/
 
 ## Inserting parts
 
-**ZenExport: Insert Part** copies STEP (`.step`, `.stp`) and F3D files from your disk into
-the open design. You can choose several at once.
+**ZenExport: Insert Part**, in the **Insert** group on the ribbon, copies STEP (`.step`,
+`.stp`) and F3D files from your disk into the open design. You can choose several at once.
 
 - Each file becomes a component at the design's origin, named after the file without its
   version: `Clamp_v04.f3d` and `Clamp_latest.f3d` both become `Clamp`.

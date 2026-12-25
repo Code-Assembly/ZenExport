@@ -294,12 +294,17 @@ class Check:
     # Checks, in order: later ones use the project of earlier ones
 
     def buttons(self):
-        controls = self.ui.allToolbarPanels.itemById("SolidScriptsAddinsPanel").controls
-        found = [controls.item(index).id for index in range(controls.count)]
+        panels = self.ui.allToolbarPanels
+        panels = [panels.item(index) for index in range(panels.count)]
+        controls = {panel.id: [panel.controls.item(index).id for index in range(panel.controls.count)]
+                    for panel in panels}
+        found = [button for ids in controls.values() for button in ids]
         if not any(button in found for button in BUTTONS):
             raise Skip("ZenExport is not running")
         counts = {button: found.count(button) for button in BUTTONS}
         expect(set(counts.values()) == {1}, f"buttons found: {counts}")
+        places = [panel for panel, ids in controls.items() if "ZenExport_InsertPart" in ids]
+        return f"Insert Part is in {places}; insert groups: {sorted(id for id in controls if 'insert' in id.lower())}"
 
     def first_save(self):
         design = self.new_design()

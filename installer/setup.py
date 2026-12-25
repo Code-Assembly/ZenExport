@@ -29,7 +29,7 @@ def safe_name(name):
     if path.stem.upper() in {"CON", "PRN", "AUX", "NUL"}:
         raise ValueError("Reserved installer filename: " + name)
     if name not in {"LICENSE", "README.md", "INSTALLER_NOTICES.txt", "ZenExport.py", "ZenExport.manifest"} and not re.fullmatch(
-            r"zenexport/[a-z_]+\.py", name):
+            r"zenexport/([a-z_]+\.py|insert_icon/(16x16|32x32)(@2x)?\.png)", name):
         raise ValueError("Unexpected installer file: " + name)
     return name
 

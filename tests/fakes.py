@@ -131,7 +131,7 @@ class Registry(dict):
         return item
 
     def addButtonDefinition(self, key, name, tooltip, resources):
-        return self._add(key, SimpleNamespace(id=key, name=name, commandCreated=Event()))
+        return self._add(key, SimpleNamespace(id=key, name=name, icons=resources, commandCreated=Event()))
 
     def addCommand(self, definition):
         return self._add(definition.id, SimpleNamespace(definition=definition))
@@ -165,10 +165,13 @@ class Fusion:
         self.messages, self.questions = [], []
         self.stop_at = None
         self.ui = SimpleNamespace(
-            commandDefinitions=Registry(), commandStarting=Event(), panel=Registry(),
+            commandDefinitions=Registry(), commandStarting=Event(), panel=Registry(), insert_panel=Registry(),
             messageBox=self._message, inputBox=self._input, createFolderDialog=self._folder_dialog,
             createFileDialog=self._file_dialog, createProgressDialog=self._progress)
-        self.ui.allToolbarPanels = SimpleNamespace(itemById=lambda key: SimpleNamespace(controls=self.ui.panel))
+        panels = {"SolidScriptsAddinsPanel": self.ui.panel, "InsertPanel": self.ui.insert_panel}
+        self.ui.allToolbarPanels = SimpleNamespace(
+            itemById=lambda key: SimpleNamespace(controls=panels[key]) if panels.get(key) is not None else None)
+        self.panels = panels
         self.app = SimpleNamespace(userInterface=self.ui, getLastError=lambda: (3, "translator failed"),
                                    importManager=self.importer,
                                    activeViewport=SimpleNamespace(saveAsImageFile=self._image))

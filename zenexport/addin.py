@@ -60,7 +60,7 @@ class ZenExportAddin:
         self.add_button(SAVE_AS_NEW, "ZenExport: Save as New Project", "Save this design in another project folder.",
                         lambda command: self.on_execute(command, lambda _: self.save_active(new_project=True)))
         self.add_button(INSERT, "ZenExport: Insert Part", "Add STEP or F3D files from your disk to this design.",
-                        lambda command: self.on_execute(command, lambda _: self.insert_parts()))
+                        lambda command: self.on_execute(command, lambda _: self.insert_parts()), ribbon=True)
         self.add_button(SETTINGS, "ZenExport: Settings", "Choose what ZenExport saves and asks.", self.show_settings)
         self.on(self.ui.commandStarting, adsk.core.ApplicationCommandEventHandler, self.on_fusion_command)
         self.log.info("ZenExport %s started: %s", __version__, self.memory.settings)
@@ -80,14 +80,20 @@ class ZenExportAddin:
     def set_log_level(self):
         self.log.setLevel(logging.INFO if self.memory.settings["debug_log"] else logging.WARNING)
 
-    def add_button(self, button_id, name, tooltip, on_created):
-        controls = self.ui.allToolbarPanels.itemById("SolidScriptsAddinsPanel").controls
+    def add_button(self, button_id, name, tooltip, on_created, ribbon=False):
+        panels = self.ui.allToolbarPanels
+        panel = ribbon and panels.itemById("InsertPanel") or panels.itemById("SolidScriptsAddinsPanel")
+        controls = panel.controls
         for leftover in (controls.itemById(button_id), self.ui.commandDefinitions.itemById(button_id)):
             if leftover:
                 leftover.deleteMe()
-        definition = self.ui.commandDefinitions.addButtonDefinition(button_id, name, tooltip, "")
+        definition = self.ui.commandDefinitions.addButtonDefinition(
+            button_id, name, tooltip, str(Path(__file__).with_name("insert_icon")) if ribbon else "")
         self.on(definition.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: on_created(args.command))
-        self.buttons += [controls.addCommand(definition), definition]
+        control = controls.addCommand(definition)
+        if ribbon:
+            control.isPromoted = control.isPromotedByDefault = True
+        self.buttons += [control, definition]
 
     def on(self, event, base, action):
         addin = self
