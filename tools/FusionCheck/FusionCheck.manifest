@@ -1,0 +1,10 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "script",
+  "author": "ZenExport",
+  "description": {
+    "": "Runs ZenExport's saves on test designs and writes a report."
+  },
+  "supportedOS": "windows|mac",
+  "editEnabled": true
+}

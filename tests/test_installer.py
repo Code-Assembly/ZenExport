@@ -115,13 +115,13 @@ class InstallerTests(unittest.TestCase):
         setup.install(self.data, self.target)
         user_file = self.target / "notes.txt"
         user_file.write_bytes(b"keep")
-        modified = self.target / "zenexport/model.py"
+        modified = self.target / "zenexport/project.py"
         modified.write_bytes(b"user edit")
         settings = self.parent / "Local/ZenExport/config.json"
         settings.parent.mkdir(parents=True)
         settings.write_bytes(b"private settings")
         result = setup.uninstall(self.target)
-        self.assertEqual(result["modified_files_preserved"], ["zenexport/model.py"])
+        self.assertEqual(result["modified_files_preserved"], ["zenexport/project.py"])
         self.assertEqual(user_file.read_bytes(), b"keep")
         self.assertEqual(modified.read_bytes(), b"user edit")
         self.assertEqual(settings.read_bytes(), b"private settings")
@@ -130,7 +130,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result["status"], "installed")
         self.assertEqual(user_file.read_bytes(), b"keep")
         with zipfile.ZipFile(result["backup"]) as archive:
-            self.assertEqual(archive.read("zenexport/model.py"), b"user edit")
+            self.assertEqual(archive.read("zenexport/project.py"), b"user edit")
 
     def test_uninstall_removes_empty_owned_directory_and_is_repeatable(self):
         setup.install(self.data, self.target)
@@ -161,7 +161,7 @@ class InstallerTests(unittest.TestCase):
 
     def test_unsafe_receipt_paths_are_refused(self):
         for name in ("../outside.py", "/tmp/code", "C:/code.py", "zenexport/../code.py",
-                     "zenexport\\model.py", "zenexport/model.py.", "zenexport/con.py", "config.json"):
+                     "zenexport\\project.py", "zenexport/project.py.", "zenexport/con.py", "config.json"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 setup.safe_name(name)
 

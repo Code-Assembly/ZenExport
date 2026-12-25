@@ -7,3 +7,6 @@ dist/
 *.msi
 .ruff_cache/
 .venv/
+.DS_Store
+._*
+.vscode/

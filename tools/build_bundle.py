@@ -10,7 +10,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from zenexport.config import VERSION  # noqa: E402
+from zenexport import __version__ as VERSION  # noqa: E402
 
 
 def build(output):
@@ -25,7 +25,7 @@ def build(output):
         files["Contents/zenexport/" + path.name] = path
     package = ET.parse(files["PackageContents.xml"]).getroot()
     if package.attrib.get("AppVersion") != VERSION:
-        raise ValueError("PackageContents.xml version must match zenexport.config.VERSION")
+        raise ValueError("PackageContents.xml version must match zenexport.__version__")
     module = package.find("./Components/ComponentEntry")
     if module is None or module.attrib.get("ModuleName") != "./Contents/ZenExport.py":
         raise ValueError("Bundle module entry is invalid")
