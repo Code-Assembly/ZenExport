@@ -100,15 +100,17 @@ class Project:
         self.models = self.folder / "Models"
         self.info = self.folder / "_Info"
         self.record = self.info / "project.json"
+        self.previews = []  # Hashes that <name>_latest.png can have if the user didn't change it.
         if self.record.exists():
             data = read_json(self.record)
             self.designs, self.stls = data["designs"], data["stls"]
+            self.previews = data.get("previews", [])
         else:
             self.designs, self.stls = _records_of_6_2(self.info)
 
     def write_record(self):
         self.info.mkdir(parents=True, exist_ok=True)
-        write_json(self.record, {"designs": self.designs, "stls": self.stls})
+        write_json(self.record, {"designs": self.designs, "stls": self.stls, "previews": self.previews})
 
     def versions(self):
         """Every number in use, including those in the folders of earlier ZenExport versions."""
@@ -197,9 +199,13 @@ class Project:
             if log:
                 log.exception("Could not update %s", self.folder)
             failures["Models"] = str(error)
-        archive = next((path for path in saved if "/" not in path and path.endswith(".f3d")), None)
+        archive = next((file.path for file in files if "/" not in file.path and file.path.endswith(".f3d")), None)
         if archive:
-            self._link_latest(folder / archive, Path(archive).stem.removesuffix(f"_{label}"), log)
+            name = Path(archive).stem.removesuffix(f"_{label}")
+            if archive in saved:
+                self._link_latest(folder / archive, name, log)
+            if "preview.png" in saved:
+                self._copy_preview(folder / "preview.png", name, log)
         return result
 
     def _link_latest(self, archive, name, log):
@@ -221,6 +227,30 @@ class Project:
             # Windows needs Developer Mode for links, and some disks have none.
             if log:
                 log.warning("Could not link %s: %s", link, error)
+
+    def _copy_preview(self, preview, name, log):
+        """Copy preview to <name>_latest.png in the project folder, unless the user has a file there."""
+        target, temporary = self.folder / f"{name}_latest.png", self.folder / f".{name}_latest.png"
+        try:
+            ours = {path: value for path in self.folder.glob("*_latest.png")
+                    if path.is_file() and (value := content_hash(path)) in self.previews}
+            if os.path.lexists(target) and target not in ours:
+                if log:
+                    log.warning("%s is not ZenExport's picture, so it was left alone", target)
+                return
+            # Record first: after a crash the next save still recognises either picture.
+            self.previews = sorted({*ours.values(), content_hash(preview)})
+            self.write_record()
+            try:
+                shutil.copyfile(preview, temporary)
+                temporary.replace(target)
+            finally:
+                temporary.unlink(missing_ok=True)
+            for old in ours.keys() - {target}:
+                old.unlink(missing_ok=True)
+        except OSError as error:
+            if log:
+                log.warning("Could not update %s: %s", target, error)
 
     def _update_models(self, design_id, stls, keep, result, log):
         """Put stls in Models in place of the design's previous ones, and move the user's files aside."""

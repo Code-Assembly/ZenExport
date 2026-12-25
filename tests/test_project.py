@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 from threading import Barrier, Thread
 import unittest
@@ -253,6 +254,57 @@ class LatestTests(ProjectCase):
             result = self.save()
         self.assertEqual(result.failures, {})
         self.assertEqual({path.name for path in self.folder.iterdir()}, {"CAD", "_Info"})
+
+
+class LatestPreviewTests(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        self.picture = self.folder / "Clamp_latest.png"
+
+    def save(self, picture, name="Clamp"):
+        def plan(version):
+            return [File(f"{name}_{version}.f3d", writer("cad")), File("preview.png", picture, required=False)]
+        return Project(self.folder).save("d1", plan)
+
+    def pictures(self):
+        return {path.name: path.read_text() for path in self.folder.glob("*.png")}
+
+    def test_the_newest_preview_is_copied(self):
+        self.save(writer("first"))
+        result = self.save(writer("second"))
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "second"})
+        self.assertFalse(self.picture.is_symlink())
+        self.assertEqual((result.folder / "preview.png").read_text(), "second")
+
+    def test_a_failed_preview_leaves_the_last_one(self):
+        self.save(writer("first"))
+        self.save(broken)
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "first"})
+
+    def test_it_is_still_replaced_after_its_version_is_deleted(self):
+        shutil.rmtree(self.save(writer("first")).folder)
+        self.save(writer("second"))
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "second"})
+
+    def test_it_is_still_replaced_after_a_failed_copy(self):
+        self.save(writer("first"))
+        with patch.object(project.shutil, "copyfile", side_effect=OSError("disk full")):
+            self.assertEqual(self.save(writer("second")).failures, {})
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "first"})
+        self.save(writer("third"))
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "third"})
+
+    def test_the_users_own_picture_is_kept(self):
+        self.save(writer("first"))
+        self.picture.write_text("mine")
+        self.save(writer("second"))
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "mine"})
+
+    def test_one_under_the_projects_old_name_is_replaced(self):
+        self.save(writer("first"), name="Old")
+        (self.folder / "Mine_latest.png").write_text("mine")
+        self.save(writer("second"))
+        self.assertEqual(self.pictures(), {"Clamp_latest.png": "second", "Mine_latest.png": "mine"})
 
 
 class MovedTests(ProjectCase):

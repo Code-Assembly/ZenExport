@@ -39,7 +39,7 @@ bring over only the ideas that worked.
 - Whole design as F3D and STEP, plus F3D and STEP for each component.
 - One STL per visible body, in millimetres. Clashing names get the component name.
 - A preview picture.
-- A link in the project folder to the newest F3D.
+- A link in the project folder to the newest F3D, and a copy of the newest preview.
 - `Models/` holds only the latest STLs. Optionally, each version keeps its own set.
 - Your own files in `Models/` are never overwritten or deleted.
 
@@ -75,7 +75,8 @@ ZenTest/
 ├── CAD/v15_wider-base/     F3D, STEP, Components/, preview.png, save.json
 ├── Models/                 latest STLs
 ├── _Info/project.json      the IDs of its designs, and which STLs in Models/ are ours
-└── ZenTest_latest.f3d      relative link to the newest F3D, where the disk allows links
+├── ZenTest_latest.f3d      relative link to the newest F3D, where the disk allows links
+└── ZenTest_latest.png      copy of the newest preview
 ```
 
 - **A save is all or nothing.** Files are exported to a hidden folder, which is renamed to

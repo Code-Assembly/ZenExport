@@ -127,8 +127,11 @@ Leave the description blank for a number only, or cancel to leave without creati
                 ├── _Info/
                 │   └── Project record
                 │
-                └── MyProject_latest.f3d
-                    └── Link to the newest F3D
+                ├── MyProject_latest.f3d
+                │   └── Link to the newest F3D
+                │
+                └── MyProject_latest.png
+                    └── Copy of the newest preview
 ```
 
 A project with two saved versions:
@@ -138,8 +141,9 @@ A project with two saved versions:
 - 💾 **CAD:** your Fusion archive and STEP files, including component CAD exports.
 - 🖨️ **Models:** individual STL files for visible solid bodies, ready for your slicer.
 - 📸 **_Info:** the project's ID and which STLs in `Models` ZenExport wrote.
-- 🔗 **`<project>_latest.f3d`:** a link that opens the newest Fusion file. The picture above
-  is from before it was added.
+- 🔗 **`<project>_latest.f3d`:** a link that opens the newest Fusion file.
+- 🖼️ **`<project>_latest.png`:** a copy of the newest preview picture. The screenshot above is
+  from before these two were added.
 
 **Matching revision names help you keep the CAD and printable parts together.** 🧩
 Greek descriptions work too. Spaces in a description become hyphens in the folder name.

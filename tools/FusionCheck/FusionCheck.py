@@ -335,11 +335,14 @@ class Check:
         before = hashes(self.project / "CAD")
         self.design().userParameters.itemByName("Height").expression = "2 cm"
         adsk.doEvents()
-        self.save(2)
+        folder = self.save(2)
         after = hashes(self.project / "CAD")
         expect(all(after.get(path) == value for path, value in before.items()), "version 1 changed")
         base = size(self.project / "Models/Clamp Body1.stl")
         expect(base == [20, 30, 20], f"Models has the wrong size: {base}")
+        picture = self.project / "Clamp_latest.png"
+        expect(picture.is_file() and picture.read_bytes() == (folder / "preview.png").read_bytes(),
+               "Clamp_latest.png is not the newest preview")
 
     def latest_link(self):
         link = self.project / "Clamp_latest.f3d"
