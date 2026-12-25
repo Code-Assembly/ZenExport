@@ -81,6 +81,7 @@ MyProject/
 - Each file becomes a component at the design's origin, named after the file without its
   version: `Clamp_v04.f3d` and `Clamp_latest.f3d` both become `Clamp`.
 - It is a plain copy. Later changes to the file don't change your design.
+- The part remembers the path of its file, which others can read if you share the design.
 - An F3D keeps its sketches. A STEP file has none.
 - The next save treats the part like any other component.
 - Fusion refuses parts in a Part design. Use an Assembly or Hybrid design.

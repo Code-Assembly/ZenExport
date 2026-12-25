@@ -1,5 +1,6 @@
 """What the user does in Fusion, against a stand-in for its API."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -282,6 +283,8 @@ class ProjectTests(AddinCase):
 class InsertTests(AddinCase):
     def insert(self, *names):
         self.fusion.picked = [self.base / name for name in names]
+        for path in self.fusion.picked:
+            path.write_text("part", encoding="utf-8")
         self.fusion.click(INSERT)
         return [occurrence.component.name for occurrence in self.fusion.root.occurrences]
 
@@ -297,8 +300,15 @@ class InsertTests(AddinCase):
         design_id = self.fusion.root.attributes.itemByName("ZenExport", "ContextId").value
         self.insert("Knob.f3d")
         part = self.fusion.root.occurrences[0].component
-        self.assertEqual(part.attributes.values, {("Vendor", "Part"): "42"})
+        self.assertEqual({key for _, key in part.attributes.values}, {"Part", "Source", "SourceHash"})
         self.assertEqual(self.fusion.root.attributes.itemByName("ZenExport", "ContextId").value, design_id)
+
+    def test_an_inserted_part_remembers_its_file(self):
+        self.insert("Knob.step")
+        attributes = self.fusion.root.occurrences[0].component.attributes
+        self.assertEqual(attributes.itemByName("ZenExport", "Source").value, str(self.base / "Knob.step"))
+        self.assertEqual(attributes.itemByName("ZenExport", "SourceHash").value,
+                         hashlib.sha256(b"part").hexdigest())
 
     def test_a_failed_file_is_named_and_the_others_go_in(self):
         self.fusion.importer.fail = {"Bad.step": "InternalValidationError", "Empty.f3d": ""}

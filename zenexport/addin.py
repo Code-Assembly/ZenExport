@@ -15,7 +15,7 @@ import adsk.fusion
 
 from . import __version__
 from .exports import plan_files
-from .project import Project, Stopped, find_moved, safe_name, version_number
+from .project import Project, Stopped, content_hash, find_moved, safe_name, version_number
 from .settings import QUALITIES, Memory, data_folder
 
 SAVE = "ZenExport_Cmd_v5"  # Keeps the keyboard shortcuts users gave the button.
@@ -215,7 +215,7 @@ class ZenExportAddin:
             self.show("\n".join(failures))
 
     def insert(self, path, root):
-        manager, before = self.app.importManager, len(root.occurrences)
+        manager, before, source_hash = self.app.importManager, len(root.occurrences), content_hash(path)
         create = (manager.createFusionArchiveImportOptions if path.suffix.lower() == ".f3d"
                   else manager.createSTEPImportOptions)
         if not manager.importToTarget(create(str(path)), root):
@@ -226,6 +226,8 @@ class ZenExportAddin:
             for key in ("ContextId", "LocalPath", "ProjectName"):
                 if item := component.attributes.itemByName("ZenExport", key):
                     item.deleteMe()
+            component.attributes.add("ZenExport", "Source", str(path))
+            component.attributes.add("ZenExport", "SourceHash", source_hash)
         if len(added) == 1:
             try:
                 added[0].name = _base_name(path.stem)

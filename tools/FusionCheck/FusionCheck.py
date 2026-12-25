@@ -494,6 +494,8 @@ class Check:
         expect(set(parts) == {"Clamp", "Bolt"}, f"components: {sorted(parts)}")
         expect(not parts["Clamp"].component.attributes.itemByName("ZenExport", "ContextId"),
                "the part still belongs to its old project")
+        source = parts["Bolt"].component.attributes.itemByName("ZenExport", "Source")
+        expect(source and source.value == str(bolt), "the part doesn't know its file")
         expect(parts["Clamp"].component.sketches.count, "the F3D lost its sketch")
         document = design.parentDocument
         expect(not document.isSaved and not document.documentReferences.count, "the design is linked to the cloud")
