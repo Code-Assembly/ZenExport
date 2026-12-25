@@ -71,7 +71,7 @@ class Exporter:
         elif failure:
             Path(options.path).write_text("half a file")
         else:
-            Path(options.path).write_text(self.content(options.path))
+            Path(options.path).write_text(self.content(options.path), encoding="utf-8")
         return not failure
 
 
