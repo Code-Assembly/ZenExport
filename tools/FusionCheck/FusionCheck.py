@@ -176,6 +176,7 @@ class Check:
                 ("STLs are in millimetres in an inch design", self.millimetres),
                 ("F3D, STEP and preview files are valid", self.valid_files),
                 ("a changed design gets the next version", self.second_save),
+                ("the link in the project folder opens the newest F3D", self.latest_link),
                 ("your own files in Models are kept", self.own_files),
                 ("Stop leaves nothing behind", self.stopped),
                 ("hidden bodies and components are left out", self.hidden),
@@ -340,6 +341,17 @@ class Check:
         base = size(self.project / "Models/Clamp Body1.stl")
         expect(base == [20, 30, 20], f"Models has the wrong size: {base}")
 
+    def latest_link(self):
+        link = self.project / "Clamp_latest.f3d"
+        if not link.is_symlink():
+            raise Skip("this computer or disk does not allow links")
+        expect(link.resolve() == self.newest()[1].resolve(), f"it points at {os.readlink(link)}")
+        height = self.open_copy(link).userParameters.itemByName("Height")
+        expect(height and height.expression.startswith("2"), "it opened another version")
+        self.documents.pop().close(False)
+        self.documents[0].activate()
+        adsk.doEvents()
+
     def own_files(self):
         models = self.project / "Models"
         (models / "Lid Body1.stl").write_text("my edit")
@@ -452,7 +464,7 @@ class Check:
             raise Skip(f"{OLD_PROJECT} is too large to copy")
         original = hashes(OLD_PROJECT)
         copy = self.work / "OldProject"
-        shutil.copytree(OLD_PROJECT, copy)
+        shutil.copytree(OLD_PROJECT, copy, symlinks=True)
         newest = max(archives, key=lambda path: self.module.version_number(path.parent.name))
         design = self.open_copy(copy / newest.relative_to(OLD_PROJECT))
         attributes = design.rootComponent.attributes

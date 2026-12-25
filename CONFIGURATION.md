@@ -34,7 +34,8 @@ The picture shows one setup; the table lists the defaults.
 MyProject/
 ├── CAD/v15_wider-base/     F3D, STEP, Components/, preview.png, save.json
 ├── Models/                 the latest STLs
-└── _Info/project.json      the project's designs, and which STLs ZenExport wrote
+├── _Info/project.json      the project's designs, and which STLs ZenExport wrote
+└── MyProject_latest.f3d    a link to the newest F3D
 ```
 
 - A version appears only when it is finished. A stopped save or a crash leaves none
@@ -45,6 +46,16 @@ MyProject/
   `save.json` has the full text.
 - Fusion reports a failed F3D export for a component sketched on another component's
   face, although the file opens and can be edited. ZenExport keeps it when it is complete.
+
+## The link to the newest F3D
+
+- Each save points `<project>_latest.f3d` at its new F3D. If that F3D fails, the link stays
+  on the last good one.
+- It keeps working when you move or rename the project folder.
+- Opening it opens a copy, like any F3D. Saving makes the next version.
+- Windows allows links only with Developer Mode on, and some disks and cloud folders don't
+  support them. Saves work without it; the log says why there is no link.
+- A real file or a link of your own with that name is left alone.
 
 ## The Models folder
 

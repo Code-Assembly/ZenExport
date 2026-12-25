@@ -104,6 +104,9 @@ Leave the description blank for a number only, or cancel to leave without creati
 > local exports **instead of Fusion's native/cloud save**; it does not do both.
 > To keep native Save, turn off **Use Fusion's Save shortcut** in the settings and use the **ZenExport Save** toolbar
 > command separately. See [optional settings](CONFIGURATION.md).
+>
+> Fusion may still show **Unsaved: Changes may be lost** after a ZenExport save. It means
+> the design isn't in Fusion's cloud; your files are in the project folder.
 
 ## 📁 3. Find your files
 
@@ -121,8 +124,11 @@ Leave the description blank for a number only, or cancel to leave without creati
                 ├── Models/
                 │   └── Latest STL files
                 │
-                └── _Info/
-                    └── Project record
+                ├── _Info/
+                │   └── Project record
+                │
+                └── MyProject_latest.f3d
+                    └── Link to the newest F3D
 ```
 
 A project with two saved versions:
@@ -132,6 +138,8 @@ A project with two saved versions:
 - 💾 **CAD:** your Fusion archive and STEP files, including component CAD exports.
 - 🖨️ **Models:** individual STL files for visible solid bodies, ready for your slicer.
 - 📸 **_Info:** the project's ID and which STLs in `Models` ZenExport wrote.
+- 🔗 **`<project>_latest.f3d`:** a link that opens the newest Fusion file. The picture above
+  is from before it was added.
 
 **Matching revision names help you keep the CAD and printable parts together.** 🧩
 Greek descriptions work too. Spaces in a description become hyphens in the folder name.
@@ -160,7 +168,7 @@ The commands are under **Utilities → Add-Ins**:
 
 | | This version |
 | --- | --- |
-| **macOS** (Apple silicon, Fusion 2707.1.38) | All 15 checks pass in Fusion, 25 December 2026 |
+| **macOS** (Apple silicon, Fusion 2707.1.38) | 15 checks passed in Fusion, 25 December 2026. The link to the newest F3D is newer and not tested in Fusion yet |
 | **Windows** | Not tested in Fusion |
 | **Intel Mac** | Not tested in Fusion |
 | **Installers** | Not tested with this version |

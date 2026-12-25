@@ -197,7 +197,30 @@ class Project:
             if log:
                 log.exception("Could not update %s", self.folder)
             failures["Models"] = str(error)
+        archive = next((path for path in saved if "/" not in path and path.endswith(".f3d")), None)
+        if archive:
+            self._link_latest(folder / archive, Path(archive).stem.removesuffix(f"_{label}"), log)
         return result
+
+    def _link_latest(self, archive, name, log):
+        """Point <name>_latest.f3d in the project folder at archive, if the disk allows links."""
+        link, temporary = self.folder / f"{name}_latest.f3d", self.folder / f".{name}_latest.f3d"
+        try:
+            if os.path.lexists(link) and not _is_latest_link(link):
+                if log:
+                    log.warning("%s is not ZenExport's link, so it was left alone", link)
+                return
+            temporary.unlink(missing_ok=True)
+            # Relative, so that it still works after the project is moved or renamed.
+            os.symlink(archive.relative_to(self.folder), temporary)
+            os.replace(temporary, link)
+            for old in self.folder.glob("*_latest.f3d"):
+                if old.name not in (link.name, temporary.name) and _is_latest_link(old):
+                    old.unlink()
+        except OSError as error:
+            # Windows needs Developer Mode for links, and some disks have none.
+            if log:
+                log.warning("Could not link %s: %s", link, error)
 
     def _update_models(self, design_id, stls, keep, result, log):
         """Put stls in Models in place of the design's previous ones, and move the user's files aside."""
@@ -249,6 +272,10 @@ def _age(folder):
         return time.time() - max(path.stat().st_mtime for path in (folder, *folder.rglob("*")))
     except FileNotFoundError:
         return 0  # Another Fusion is working in it.
+
+
+def _is_latest_link(path):
+    return path.is_symlink() and Path(os.readlink(path)).parts[0] == "CAD"
 
 
 def _is_ours(path, record):

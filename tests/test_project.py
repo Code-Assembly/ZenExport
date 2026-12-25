@@ -1,6 +1,7 @@
 """Project folders: versions, Models and moved projects, without Fusion."""
 
 import json
+import os
 from pathlib import Path
 import tempfile
 from threading import Barrier, Thread
@@ -202,6 +203,56 @@ class ModelsTests(ProjectCase):
         self.save(("Lid", "1"))
         self.save()
         self.assertEqual(self.models(), {"Lid.stl": "1"})
+
+
+class LatestTests(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        self.link = self.folder / "Clamp_latest.f3d"
+
+    def save(self, cad="cad", write=None, **options):
+        def plan(version):
+            return [File(f"Clamp_{version}.f3d", write or writer(cad)), File("Lid.step", writer("step"))]
+        return Project(self.folder).save("d1", plan, **options)
+
+    def test_the_link_opens_the_newest_f3d(self):
+        self.save("first")
+        self.save("second", description="M6 holes")
+        self.assertEqual(self.link.read_text(), "second")
+        self.assertEqual(Path(os.readlink(self.link)), Path("CAD/v02_M6-holes/Clamp_v02.f3d"))
+        self.assertEqual({path.name for path in self.folder.iterdir()}, {"CAD", "_Info", self.link.name})
+
+    def test_the_link_survives_moving_the_project(self):
+        self.save("first")
+        moved = self.folder.rename(self.base / "Old clamp")
+        self.assertEqual((moved / self.link.name).read_text(), "first")
+
+    def test_a_failed_f3d_leaves_the_link_on_the_last_good_one(self):
+        self.save("first")
+        self.assertIn("Clamp_v02.f3d", self.save(write=broken).failures)
+        self.assertEqual(self.link.read_text(), "first")
+
+    def test_a_link_under_the_projects_old_name_is_replaced(self):
+        self.save("first")
+        self.link.rename(self.folder / "Old_latest.f3d")
+        self.save("second")
+        self.assertEqual([path.name for path in self.folder.glob("*.f3d")], [self.link.name])
+
+    def test_the_users_own_file_and_link_are_kept(self):
+        mine = self.base / "mine.f3d"
+        mine.write_text("mine")
+        for create in (lambda: self.link.write_text("mine"), lambda: self.link.symlink_to(mine)):
+            self.folder.mkdir(exist_ok=True)
+            create()
+            self.assertEqual(self.save("new").failures, {})
+            self.assertEqual(self.link.read_text(), "mine")
+            self.link.unlink()
+
+    def test_a_disk_without_links_still_gets_a_good_save(self):
+        with patch.object(project.os, "symlink", side_effect=OSError("not permitted")):
+            result = self.save()
+        self.assertEqual(result.failures, {})
+        self.assertEqual({path.name for path in self.folder.iterdir()}, {"CAD", "_Info"})
 
 
 class MovedTests(ProjectCase):
