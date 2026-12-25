@@ -158,13 +158,16 @@ from the source design; updating ZenExport does not rewrite old files.
 
 ## 🧰 Everyday controls
 
-The commands are under **Utilities → Add-Ins**:
+**ZenExport: Insert Part** is in the **Insert** group of the **Solid** tab, or of the
+**Assembly** tab in an Assembly design. The other commands are under **Utilities → Add-Ins**:
 
-<img src="docs/images/menu.png" alt="The three ZenExport commands in Fusion's Add-Ins menu" width="800">
+<img src="docs/images/menu.png" alt="ZenExport commands in Fusion's Add-Ins menu" width="800">
 
 - **CTRL + S / ZenExport Save:** export to the remembered project. If its folder is
   missing, you can pick where it moved to or a new place.
 - **ZenExport: Save as New Project:** start an independent project in another folder.
+- **ZenExport: Insert Part:** add STEP or F3D files from your disk to the open design,
+  without uploading them. See [inserting parts](CONFIGURATION.md#inserting-parts).
 - **ZenExport: Settings:** choose what is saved, asked and shown. See
   [settings](CONFIGURATION.md).
 

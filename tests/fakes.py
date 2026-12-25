@@ -75,6 +75,32 @@ class Exporter:
         return not failure
 
 
+class Importer:
+    """Adds a component for each file, named the way Fusion does; fail maps a file name to Fusion's reason."""
+
+    def __init__(self):
+        self.fail = {}
+        self.marks = {}
+
+    def createSTEPImportOptions(self, path):
+        return SimpleNamespace(kind="step", path=Path(path))
+
+    def createFusionArchiveImportOptions(self, path):
+        return SimpleNamespace(kind="f3d", path=Path(path))
+
+    def importToTarget(self, options, target):
+        reason = self.fail.get(options.path.name)
+        if reason:
+            raise RuntimeError(reason)
+        if reason is not None:
+            return False
+        component = Component("(Unsaved) (1)" if options.kind == "step" else options.path.stem, Body("Body1"))
+        if options.kind == "f3d":
+            component.attributes.values = dict(self.marks)
+        target.occurrences.append(Occurrence(component))
+        return True
+
+
 class Event:
     def __init__(self):
         self.handlers = []
@@ -105,7 +131,7 @@ class Registry(dict):
         return item
 
     def addButtonDefinition(self, key, name, tooltip, resources):
-        return self._add(key, SimpleNamespace(id=key, name=name, commandCreated=Event()))
+        return self._add(key, SimpleNamespace(id=key, name=name, icons=resources, commandCreated=Event()))
 
     def addCommand(self, definition):
         return self._add(definition.id, SimpleNamespace(definition=definition))
@@ -134,15 +160,22 @@ class Fusion:
 
     def __init__(self, name="Clamp", *bodies):
         self.exporter = Exporter()
-        self.folders, self.texts, self.confirms = [], [], []
+        self.importer = Importer()
+        self.folders, self.texts, self.confirms, self.picked = [], [], [], []
         self.messages, self.questions = [], []
         self.stop_at = None
         self.ui = SimpleNamespace(
-            commandDefinitions=Registry(), commandStarting=Event(), panel=Registry(),
+            commandDefinitions=Registry(), commandStarting=Event(), panel=Registry(), insert_panel=Registry(),
+            assembly_panel=Registry(),
             messageBox=self._message, inputBox=self._input, createFolderDialog=self._folder_dialog,
-            createProgressDialog=self._progress)
-        self.ui.allToolbarPanels = SimpleNamespace(itemById=lambda key: SimpleNamespace(controls=self.ui.panel))
+            createFileDialog=self._file_dialog, createProgressDialog=self._progress)
+        panels = {"SolidScriptsAddinsPanel": self.ui.panel, "InsertPanel": self.ui.insert_panel,
+                  "InsertAssemblePanel": self.ui.assembly_panel}
+        self.ui.allToolbarPanels = SimpleNamespace(
+            itemById=lambda key: SimpleNamespace(controls=panels[key]) if panels.get(key) is not None else None)
+        self.panels = panels
         self.app = SimpleNamespace(userInterface=self.ui, getLastError=lambda: (3, "translator failed"),
+                                   importManager=self.importer,
                                    activeViewport=SimpleNamespace(saveAsImageFile=self._image))
         self.open(name, *bodies)
 
@@ -172,6 +205,10 @@ class Fusion:
     def _folder_dialog(self):
         folder = self.folders.pop(0)
         return SimpleNamespace(folder=str(folder), showDialog=lambda: 1 if folder is None else 0)
+
+    def _file_dialog(self):
+        return SimpleNamespace(filenames=[str(path) for path in self.picked],
+                               showOpen=lambda: 0 if self.picked else 1)
 
     def _progress(self):
         fusion = self
@@ -203,6 +240,8 @@ class Fusion:
         core.DialogResults = SimpleNamespace(DialogOK=0, DialogCancel=1)
         core.DropDownStyles = SimpleNamespace(TextListDropDownStyle=1)
         fusion.Design = SimpleNamespace(cast=lambda product: product)
+        fusion.DesignIntentTypes = SimpleNamespace(PartDesignIntentType=0, AssemblyDesignIntentType=1,
+                                                   HybridDesignIntentType=2)
         fusion.DistanceUnits = SimpleNamespace(MillimeterDistanceUnits="mm")
         fusion.MeshRefinementSettings = SimpleNamespace(MeshRefinementLow="low", MeshRefinementMedium="medium",
                                                         MeshRefinementHigh="high")

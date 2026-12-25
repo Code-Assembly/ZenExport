@@ -73,6 +73,20 @@ MyProject/
 - Two designs in one project folder don't remove each other's STLs, but bodies with the
   same name still replace each other. Use a folder per design.
 
+## Inserting parts
+
+**ZenExport: Insert Part**, in the **Insert** group on the ribbon, copies STEP (`.step`,
+`.stp`) and F3D files from your disk into the open design. You can choose several at once.
+
+- Each file becomes a component at the design's origin, named after the file without its
+  version: `Clamp_v04.f3d` and `Clamp_latest.f3d` both become `Clamp`.
+- It is a plain copy. Later changes to the file don't change your design.
+- The part remembers the path of its file, which others can read if you share the design.
+- An F3D keeps its sketches. A STEP file has none.
+- The next save treats the part like any other component.
+- Fusion refuses parts in a Part design. Use an Assembly or Hybrid design.
+- F3Z files can't be inserted.
+
 ## Missing project folders
 
 If the project folder is gone when you save, ZenExport asks what to do. **Cancel** saves

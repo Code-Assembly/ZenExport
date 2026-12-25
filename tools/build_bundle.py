@@ -21,8 +21,8 @@ def build(output):
              "PackageContents.xml": ROOT / "PackageContents.xml",
              "Contents/ZenExport.py": ROOT / "ZenExport.py",
              "Contents/ZenExport.manifest": ROOT / "ZenExport.manifest"}
-    for path in sorted((ROOT / "zenexport").glob("*.py")):
-        files["Contents/zenexport/" + path.name] = path
+    for path in sorted([*(ROOT / "zenexport").glob("*.py"), *(ROOT / "zenexport").glob("*/*.png")]):
+        files["Contents/" + path.relative_to(ROOT).as_posix()] = path
     package = ET.parse(files["PackageContents.xml"]).getroot()
     if package.attrib.get("AppVersion") != VERSION:
         raise ValueError("PackageContents.xml version must match zenexport.__version__")

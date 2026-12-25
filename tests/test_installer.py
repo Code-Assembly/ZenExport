@@ -111,6 +111,13 @@ class InstallerTests(unittest.TestCase):
                                   for p in self.target.rglob("*") if p.is_file()})
         self.assertFalse(list(self.target.parent.glob(".zenexport-stage-*")))
 
+    def test_the_ribbon_icon_is_installed_and_removed(self):
+        setup.install(self.data, self.target)
+        icons = self.target / "zenexport/insert_icon"
+        self.assertEqual(len(list(icons.glob("*.png"))), 4)
+        setup.uninstall(self.target)
+        self.assertFalse(icons.exists())
+
     def test_uninstall_only_removes_owned_unchanged_files(self):
         setup.install(self.data, self.target)
         user_file = self.target / "notes.txt"
@@ -161,7 +168,8 @@ class InstallerTests(unittest.TestCase):
 
     def test_unsafe_receipt_paths_are_refused(self):
         for name in ("../outside.py", "/tmp/code", "C:/code.py", "zenexport/../code.py",
-                     "zenexport\\project.py", "zenexport/project.py.", "zenexport/con.py", "config.json"):
+                     "zenexport\\project.py", "zenexport/project.py.", "zenexport/con.py", "config.json",
+                     "zenexport/insert_icon/other.png", "zenexport/insert_icon/16x16.png.py"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 setup.safe_name(name)
 

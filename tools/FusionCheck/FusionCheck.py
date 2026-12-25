@@ -26,7 +26,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 OUTPUT = Path.home() / "Desktop/ZenExportCheck"
 OLD_PROJECT = Path.home() / "Desktop/ZenTest"
 OLD_PROJECT_LIMIT = 300_000_000
-BUTTONS = ("ZenExport_Cmd_v5", "ZenExport_ChooseDestination", "ZenExport_Settings")
+BUTTONS = ("ZenExport_Cmd_v5", "ZenExport_ChooseDestination", "ZenExport_InsertPart", "ZenExport_Settings")
 PACKAGE = "_zenexport_check"
 
 
@@ -77,7 +77,7 @@ def scripted_addin(module, state, workspace):
                 else:
                     os.environ["ZENEXPORT_DATA_DIR"] = previous
             self.log = logging.getLogger("zenexport-check")
-            self.folders, self.texts, self.confirms, self.messages = [], [], [], []
+            self.folders, self.texts, self.confirms, self.messages, self.picked = [], [], [], [], []
             self.memory.change({"open_folder": False, "ask_description": False})
 
         def find_project(self, design, cloud_file):
@@ -102,6 +102,9 @@ def scripted_addin(module, state, workspace):
 
         def pick_folder(self, title):
             return self.answer(self.folders, title)
+
+        def pick_parts(self):
+            return self.picked
 
         def answer(self, answers, question):
             expect(answers, f"unexpected question: {question}")
@@ -186,6 +189,8 @@ class Check:
                 ("another computer continues from the F3D alone", self.other_computer),
                 ("a renamed project is found from the folder above", self.renamed),
                 ("Save as New Project is independent", self.new_project),
+                ("local parts go into a Hybrid design", lambda: self.insert_parts("Hybrid")),
+                ("local parts go into an Assembly design", lambda: self.insert_parts("Assembly")),
                 ("a project of the old version continues", self.old_project)):
             started = time.perf_counter()
             self.addin.messages.clear()
@@ -289,12 +294,18 @@ class Check:
     # Checks, in order: later ones use the project of earlier ones
 
     def buttons(self):
-        controls = self.ui.allToolbarPanels.itemById("SolidScriptsAddinsPanel").controls
-        found = [controls.item(index).id for index in range(controls.count)]
+        panels = self.ui.allToolbarPanels
+        panels = [panels.item(index) for index in range(panels.count)]
+        controls = {panel.id: [panel.controls.item(index).id for index in range(panel.controls.count)]
+                    for panel in panels}
+        found = [button for ids in controls.values() for button in set(ids)]
         if not any(button in found for button in BUTTONS):
             raise Skip("ZenExport is not running")
         counts = {button: found.count(button) for button in BUTTONS}
-        expect(set(counts.values()) == {1}, f"buttons found: {counts}")
+        expect(all(counts.values()), f"buttons found: {counts}")
+        expect(all(ids.count(button) < 2 for ids in controls.values() for button in BUTTONS), "a button is there twice")
+        places = [panel for panel, ids in controls.items() if "ZenExport_InsertPart" in ids]
+        return f"Insert Part is in {places}; insert groups: {sorted(id for id in controls if 'insert' in id.lower())}"
 
     def first_save(self):
         design = self.new_design()
@@ -458,6 +469,43 @@ class Check:
         self.addin.save_active(new_project=True)
         self.save(2, project=self.work / "Copy")
         expect(files(self.project) == before, "the first project changed")
+
+    def insert_parts(self, kind):
+        types = getattr(adsk.fusion, "DesignIntentTypes", None)
+        if not types:
+            raise Skip("this Fusion has no design types")
+        version = self.project / "CAD/v01_first-save"
+        bolt = self.work / "Bolt.step"
+        shutil.copyfile(version / "Components/Lid/Lid.step", bolt)
+        design = self.new_design()
+        design.designIntent = getattr(types, f"{kind}DesignIntentType")
+        root = design.rootComponent
+        self.addin.picked = [version / "Clamp_v01.f3d", bolt]
+        self.addin.insert_parts()
+        if self.addin.messages:
+            problem = list(self.addin.messages)
+            if kind != "Hybrid":
+                design.designIntent = types.HybridDesignIntentType
+                self.addin.messages.clear()
+                self.addin.insert_parts()
+                problem.append(f"changed to Hybrid: {self.addin.messages or 'inserted'}")
+            raise AssertionError(problem)
+        parts = {occurrence.component.name: occurrence for occurrence in root.occurrences}
+        expect(set(parts) == {"Clamp", "Bolt"}, f"components: {sorted(parts)}")
+        expect(not parts["Clamp"].component.attributes.itemByName("ZenExport", "ContextId"),
+               "the part still belongs to its old project")
+        source = parts["Bolt"].component.attributes.itemByName("ZenExport", "Source")
+        expect(source and source.value == str(bolt), "the part doesn't know its file")
+        expect(parts["Clamp"].component.sketches.count, "the F3D lost its sketch")
+        document = design.parentDocument
+        expect(not document.isSaved and not document.documentReferences.count, "the design is linked to the cloud")
+        self.addin.folders, self.addin.texts = [self.work], [kind]
+        self.save(1, project=self.work / kind)
+        sizes = {name: size(self.work / kind / "Models" / name) for name in self.models(self.work / kind)}
+        expect(sizes.get("Clamp_Body1.stl") == [20, 30, 10], f"STL sizes: {sizes}")
+        expect([10, 10, 10] in [value for name, value in sizes.items() if name.startswith("Bolt")],
+               f"STL sizes: {sizes}")
+        return f"STL sizes: {sizes}"
 
     def old_project(self):
         archives = [path for path in OLD_PROJECT.glob("CAD/v*/*.f3d") if re.search(r"_v\d+\.f3d$", path.name)]

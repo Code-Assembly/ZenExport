@@ -18,7 +18,9 @@
                     <Directory Id="PluginsDir" Name="ApplicationPlugins">
                         <Directory Id="BundleDir" Name="ZenExport.bundle">
                             <Directory Id="ContentsDir" Name="Contents">
-                                <Directory Id="RuntimeDir" Name="zenexport" />
+                                <Directory Id="RuntimeDir" Name="zenexport">
+                                    <Directory Id="InsertIconDir" Name="insert_icon" />
+                                </Directory>
                             </Directory>
                         </Directory>
                     </Directory>
@@ -55,6 +57,18 @@
             </Component>
             <Component Id="RuntimeSettings" Directory="RuntimeDir" Guid="*" Win64="yes">
                 <File Id="RuntimeSettingsFile" Source="zenexport/settings.py" KeyPath="yes" />
+            </Component>
+            <Component Id="InsertIcon16" Directory="InsertIconDir" Guid="*" Win64="yes">
+                <File Id="InsertIcon16File" Source="zenexport/insert_icon/16x16.png" KeyPath="yes" />
+            </Component>
+            <Component Id="InsertIcon16x2" Directory="InsertIconDir" Guid="*" Win64="yes">
+                <File Id="InsertIcon16x2File" Source="zenexport/insert_icon/16x16@2x.png" KeyPath="yes" />
+            </Component>
+            <Component Id="InsertIcon32" Directory="InsertIconDir" Guid="*" Win64="yes">
+                <File Id="InsertIcon32File" Source="zenexport/insert_icon/32x32.png" KeyPath="yes" />
+            </Component>
+            <Component Id="InsertIcon32x2" Directory="InsertIconDir" Guid="*" Win64="yes">
+                <File Id="InsertIcon32x2File" Source="zenexport/insert_icon/32x32@2x.png" KeyPath="yes" />
             </Component>
 
         </ComponentGroup>
