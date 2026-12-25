@@ -391,8 +391,9 @@ class LifecycleTests(AddinCase):
     def test_stop_removes_every_button_and_handler(self):
         self.assertEqual(set(self.fusion.ui.panel), {SAVE, SAVE_AS_NEW, SETTINGS})
         self.assertEqual(set(self.fusion.ui.insert_panel), {INSERT})
+        self.assertEqual(set(self.fusion.ui.assembly_panel), {INSERT})
         self.addin.stop()
-        self.assertEqual(self.fusion.ui.insert_panel, {})
+        self.assertEqual((self.fusion.ui.insert_panel, self.fusion.ui.assembly_panel), ({}, {}))
         self.assertEqual((self.fusion.ui.panel, self.fusion.ui.commandDefinitions), ({}, {}))
         self.assertFalse(self.fusion.press_save())
 
@@ -401,13 +402,19 @@ class LifecycleTests(AddinCase):
         self.assertEqual((len(self.fusion.ui.panel), len(self.fusion.ui.insert_panel)), (3, 1))
 
     def test_insert_part_is_on_the_ribbon_with_an_icon(self):
-        control = self.fusion.ui.insert_panel[INSERT]
-        self.assertTrue(control.isPromoted and control.isPromotedByDefault)
+        for panel in (self.fusion.ui.insert_panel, self.fusion.ui.assembly_panel):
+            control = panel[INSERT]
+            self.assertTrue(control.isPromoted and control.isPromotedByDefault)
         icons = Path(control.definition.icons)
         self.assertEqual({path.name for path in icons.glob("*.png")},
                          {"16x16.png", "16x16@2x.png", "32x32.png", "32x32@2x.png"})
 
     def test_insert_part_is_in_the_add_ins_menu_when_fusion_has_no_insert_group(self):
+        self.addin.stop()
+        del self.fusion.panels["InsertAssemblePanel"]
+        self.start()
+        self.assertIn(INSERT, self.fusion.ui.insert_panel)
+        self.assertNotIn(INSERT, self.fusion.ui.panel)
         self.addin.stop()
         del self.fusion.panels["InsertPanel"]
         self.start()

@@ -22,6 +22,8 @@ SAVE = "ZenExport_Cmd_v5"  # Keeps the keyboard shortcuts users gave the button.
 SAVE_AS_NEW = "ZenExport_ChooseDestination"
 INSERT = "ZenExport_InsertPart"
 SETTINGS = "ZenExport_Settings"
+ADDINS_PANEL = "SolidScriptsAddinsPanel"
+INSERT_PANELS = ("InsertPanel", "InsertAssemblePanel")  # The Solid tab's, and the Assembly tab's.
 FUSION_SAVE = {"PLM360SaveCommand", "FusionSaveCommand", "FileSave", "Save"}
 CHOICES = {
     "save_shortcut": "Use Fusion's Save shortcut",
@@ -81,19 +83,21 @@ class ZenExportAddin:
         self.log.setLevel(logging.INFO if self.memory.settings["debug_log"] else logging.WARNING)
 
     def add_button(self, button_id, name, tooltip, on_created, ribbon=False):
-        panels = self.ui.allToolbarPanels
-        panel = ribbon and panels.itemById("InsertPanel") or panels.itemById("SolidScriptsAddinsPanel")
-        controls = panel.controls
-        for leftover in (controls.itemById(button_id), self.ui.commandDefinitions.itemById(button_id)):
+        find = self.ui.allToolbarPanels.itemById
+        panels = [panel for panel in map(find, INSERT_PANELS if ribbon else ()) if panel] or [find(ADDINS_PANEL)]
+        for leftover in (*(panel.controls.itemById(button_id) for panel in panels),
+                         self.ui.commandDefinitions.itemById(button_id)):
             if leftover:
                 leftover.deleteMe()
         definition = self.ui.commandDefinitions.addButtonDefinition(
             button_id, name, tooltip, str(Path(__file__).with_name("insert_icon")) if ribbon else "")
         self.on(definition.commandCreated, adsk.core.CommandCreatedEventHandler, lambda args: on_created(args.command))
-        control = controls.addCommand(definition)
-        if ribbon:
-            control.isPromoted = control.isPromotedByDefault = True
-        self.buttons += [control, definition]
+        for panel in panels:
+            control = panel.controls.addCommand(definition)
+            if ribbon:
+                control.isPromoted = control.isPromotedByDefault = True
+            self.buttons.append(control)
+        self.buttons.append(definition)
 
     def on(self, event, base, action):
         addin = self

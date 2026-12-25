@@ -166,9 +166,11 @@ class Fusion:
         self.stop_at = None
         self.ui = SimpleNamespace(
             commandDefinitions=Registry(), commandStarting=Event(), panel=Registry(), insert_panel=Registry(),
+            assembly_panel=Registry(),
             messageBox=self._message, inputBox=self._input, createFolderDialog=self._folder_dialog,
             createFileDialog=self._file_dialog, createProgressDialog=self._progress)
-        panels = {"SolidScriptsAddinsPanel": self.ui.panel, "InsertPanel": self.ui.insert_panel}
+        panels = {"SolidScriptsAddinsPanel": self.ui.panel, "InsertPanel": self.ui.insert_panel,
+                  "InsertAssemblePanel": self.ui.assembly_panel}
         self.ui.allToolbarPanels = SimpleNamespace(
             itemById=lambda key: SimpleNamespace(controls=panels[key]) if panels.get(key) is not None else None)
         self.panels = panels
